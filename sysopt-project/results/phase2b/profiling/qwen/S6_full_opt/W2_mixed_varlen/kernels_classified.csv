@@ -1,0 +1,110 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name,category
+52.1,776550684,7140,108760.6,128272.5,6912,190401,45327.4,_paged_decode_scan,Paged decode attention
+6.1,90559831,7140,12683.4,13728.0,1696,22656,5584.6,_paged_decode_reduce,Paged decode attention
+3.2,46931373,227,206746.1,218913.0,158913,265473,28441.2,nvjet_tst_128x248_64x4_2x1_v_bz_coopA_TNT,Linear / GEMM
+3.0,45037593,14820,3039.0,2240.0,1312,59616,6441.3,triton_per_fused__to_copy_add_mean_mul_pow_rsqrt_0,Norm / RoPE / activation / KV store
+2.9,42873915,140,306242.3,334113.0,187553,393186,63973.8,"void flash::flash_fwd_kernel<Flash_fwd_kernel_traits<(int)128, (int)128, (int)64, (int)4, (bool)0, (bool)0, cutlass::bfloat16_t, Flash_kernel_traits<(int)128, (int)128, (int)64, (int)4, cutlass::bfloat16_t>>, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0>(flash::Flash_fwd_params)",FlashAttention
+2.4,36128918,7280,4962.8,2976.0,1408,125888,14948.9,_packed_qkv_kernel,Norm / RoPE / activation / KV store
+2.4,36108634,112,322398.5,321073.5,297025,384322,15339.3,nvjet_tst_256x152_64x4_2x1_v_bz_coopA_TNT,Linear / GEMM
+2.2,33368432,93,358800.3,443649.0,175488,523075,138549.6,nvjet_tst_192x208_64x4_2x1_v_bz_coopB_TNT,Linear / GEMM
+2.0,29189146,7280,4009.5,2272.0,1088,115520,13754.9,triton_poi_fused_mul_silu_0,Norm / RoPE / activation / KV store
+1.7,25921744,56,462888.3,458898.0,436994,509314,19621.4,nvjet_tst_256x160_64x4_1x2_h_bz_coopA_TNT,Linear / GEMM
+1.7,25883155,2436,10625.3,10336.0,9792,13664,842.1,nvjet_tst_96x128_64x7_2x1_v_bz_TNN,Linear / GEMM
+1.4,21183106,1988,10655.5,10528.0,9856,13952,617.2,nvjet_tst_64x32_64x16_1x2_h_bz_TNT,Linear / GEMM
+1.2,17757589,1988,8932.4,8864.0,8224,11264,479.7,nvjet_tst_48x64_64x15_4x2_v_bz_TNN,Linear / GEMM
+1.2,17434083,1988,8769.7,8672.0,8128,12001,499.9,nvjet_tst_128x64_64x8_1x2_h_bz_TNT,Linear / GEMM
+1.1,16525163,68,243017.1,242673.0,238145,252993,2668.4,nvjet_tst_256x128_64x4_1x2_h_bz_coopA_TNT,Linear / GEMM
+1.1,15803505,1680,9406.8,9664.0,7808,11552,940.5,nvjet_tst_64x32_64x16_4x2_h_bz_TNT,Linear / GEMM
+1.1,15747142,260,60565.9,70400.5,10529,95232,20541.6,"void at::native::reduce_kernel<(int)512, (int)1, at::native::ReduceOp<c10::BFloat16, at::native::ArgMaxOps<float>, unsigned int, long, (int)4, (int)4>>(T3)",Sampler
+0.8,11610293,1092,10632.1,10208.0,8608,14304,1489.1,nvjet_tst_64x48_64x15_4x2_h_bz_TNT,Linear / GEMM
+0.5,7758754,28,277098.4,277841.0,270561,282657,3543.2,nvjet_tst_256x160_64x4_2x1_v_bz_coopA_TNT,Linear / GEMM
+0.5,6823007,812,8402.7,8320.0,7840,9152,276.1,nvjet_tst_40x64_64x16_4x1_v_bz_TNN,Linear / GEMM
+0.4,6698176,644,10400.9,10304.0,9888,11104,306.3,nvjet_tst_32x64_64x16_4x1_v_bz_TNN,Linear / GEMM
+0.4,6637212,56,118521.6,118480.0,102753,132225,8944.7,nvjet_tst_256x136_64x4_1x2_h_bz_coopA_TNT,Linear / GEMM
+0.4,6353336,700,9076.2,8960.0,6880,15008,1169.2,nvjet_tst_64x24_64x16_2x4_v_bz_TNT,Linear / GEMM
+0.4,6100537,672,9078.2,9248.0,6304,10304,843.7,nvjet_tst_64x24_64x16_4x2_v_bz_TNT,Linear / GEMM
+0.4,5816058,700,8308.7,7520.0,6496,16736,1536.7,nvjet_tst_64x16_64x16_4x2_h_bz_TNT,Linear / GEMM
+0.3,4853461,476,10196.3,10208.0,9440,11104,313.3,nvjet_tst_144x64_64x8_2x1_v_bz_TNN,Linear / GEMM
+0.3,4695947,504,9317.4,10368.0,6944,12704,1973.0,nvjet_tst_64x32_64x16_4x1_v_bz_TNT,Linear / GEMM
+0.3,3951732,504,7840.7,9184.0,5728,9984,1688.1,nvjet_tst_64x16_64x16_1x2_h_bz_TNT,Linear / GEMM
+0.2,3650802,448,8149.1,8128.0,7872,8896,144.4,nvjet_tst_96x64_64x10_1x2_h_bz_TNN,Linear / GEMM
+0.2,3638543,476,7644.0,7616.0,7297,8320,152.1,nvjet_tst_64x96_64x10_2x1_v_bz_TNT,Linear / GEMM
+0.2,3479056,476,7308.9,7232.0,6912,8224,262.8,nvjet_tst_64x80_64x11_2x1_v_bz_TNT,Linear / GEMM
+0.2,3211469,17,188909.9,187809.0,181377,198112,4501.5,nvjet_tst_192x192_64x4_2x1_v_bz_coopB_TNN,Linear / GEMM
+0.2,3139025,448,7006.8,7344.5,5952,8736,810.6,nvjet_tst_64x72_64x12_4x1_v_bz_TNT,Linear / GEMM
+0.2,3081389,448,6878.1,6848.0,6528,7648,176.5,nvjet_tst_64x64_64x13_2x1_v_bz_TNT,Linear / GEMM
+0.2,2972664,336,8847.2,8736.0,8224,10624,361.9,nvjet_tst_64x112_64x9_2x1_v_bz_TNT,Linear / GEMM
+0.2,2941038,308,9548.8,10048.0,8256,11168,868.7,nvjet_tst_64x120_64x9_2x1_v_bz_TNT,Linear / GEMM
+0.2,2922285,504,5798.2,5536.0,5088,7296,579.8,nvjet_tst_64x8_64x16_4x1_v_bz_TNT,Linear / GEMM
+0.2,2909387,252,11545.2,11488.0,11168,12000,206.8,nvjet_tst_128x104_64x7_4x2_v_bz_TNT,Linear / GEMM
+0.2,2780877,336,8276.4,7040.0,6720,11136,1784.9,nvjet_tst_64x16_64x16_4x1_v_bz_TNT,Linear / GEMM
+0.2,2759185,1428,1932.2,1856.0,1504,2560,248.3,"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, __nv_bfloat16, float, __nv_bfloat16, (bool)0, float, __nv_bfloat16, __nv_bfloat16, (bool)1, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)",Linear / GEMM
+0.2,2732717,336,8133.1,8160.0,7648,8672,234.7,nvjet_tst_64x88_64x11_2x1_v_bz_TNT,Linear / GEMM
+0.2,2558479,252,10152.7,10112.0,9568,10816,273.0,nvjet_tst_128x80_64x8_4x2_v_bz_TNT,Linear / GEMM
+0.2,2450797,280,8752.8,8736.0,8352,9344,148.1,nvjet_tst_24x64_64x16_4x2_v_bz_TNN,Linear / GEMM
+0.2,2387946,392,6091.7,6016.0,5760,7872,318.5,nvjet_tst_64x32_64x16_4x2_v_bz_splitK_TNT,Linear / GEMM
+0.2,2242155,336,6673.1,6464.0,6177,16352,1213.7,nvjet_tst_24x64_64x16_4x1_v_bz_TNN,Linear / GEMM
+0.1,2219787,224,9909.8,10000.0,8512,11329,906.8,nvjet_tst_64x40_64x16_4x2_h_bz_TNT,Linear / GEMM
+0.1,2163626,364,5944.0,5920.0,5632,6944,174.4,nvjet_tst_64x8_64x16_2x4_v_bz_TNT,Linear / GEMM
+0.1,2152455,196,10981.9,10976.0,10560,11488,181.8,nvjet_tst_64x56_64x14_2x4_v_bz_TNT,Linear / GEMM
+0.1,2150671,308,6982.7,6944.0,6624,7968,230.1,nvjet_tst_64x48_64x15_1x2_h_bz_TNT,Linear / GEMM
+0.1,2109417,224,9417.0,9376.5,9120,9920,146.2,nvjet_tst_128x72_64x8_4x2_v_bz_TNT,Linear / GEMM
+0.1,2107050,9,234116.7,234114.0,230657,238849,2923.4,nvjet_tst_128x240_64x4_2x1_v_bz_coopA_TNT,Linear / GEMM
+0.1,2105064,12,175422.0,175761.0,172545,177441,1368.5,nvjet_tst_192x176_64x4_2x1_v_bz_coopB_TNT,Linear / GEMM
+0.1,2097322,196,10700.6,10720.0,10112,11488,216.7,nvjet_tst_192x56_64x6_1x2_h_bz_TNT,Linear / GEMM
+0.1,2088363,224,9323.0,9312.0,9088,9952,116.5,nvjet_tst_64x152_64x7_4x1_v_bz_TNT,Linear / GEMM
+0.1,2016361,252,8001.4,7968.0,7680,8832,205.4,nvjet_tst_64x104_64x10_2x1_v_bz_TNT,Linear / GEMM
+0.1,1965033,280,7018.0,6976.0,6720,7744,160.0,nvjet_tst_64x72_64x12_2x1_v_bz_TNT,Linear / GEMM
+0.1,1945424,280,6947.9,6912.0,6624,7712,180.8,nvjet_tst_64x56_64x14_1x2_h_bz_TNT,Linear / GEMM
+0.1,1909130,280,6818.3,7168.0,5792,13696,953.4,nvjet_tst_64x56_64x14_4x1_v_bz_TNT,Linear / GEMM
+0.1,1798215,168,10703.7,10688.0,10464,11040,124.8,nvjet_tst_128x88_64x7_4x2_v_bz_TNT,Linear / GEMM
+0.1,1770245,280,6322.3,6656.0,5408,7936,721.1,nvjet_tst_64x24_64x16_4x1_v_bz_TNT,Linear / GEMM
+0.1,1755496,168,10449.4,10464.0,10176,10784,109.2,nvjet_tst_64x168_64x7_4x1_v_bz_TNT,Linear / GEMM
+0.1,1592230,10,159223.0,159312.5,157824,160288,716.5,nvjet_tst_192x128_64x5_2x1_v_bz_coopB_TNT,Linear / GEMM
+0.1,1565925,9,173991.7,173985.0,170464,178369,2710.4,nvjet_tst_192x160_64x4_2x1_v_bz_coopB_TNT,Linear / GEMM
+0.1,1518853,196,7749.3,7648.0,7296,13024,562.0,nvjet_tst_72x64_64x12_4x1_v_bz_TNN,Linear / GEMM
+0.1,1486856,224,6637.8,6944.0,5632,8256,743.4,nvjet_tst_64x40_64x16_4x1_v_bz_TNT,Linear / GEMM
+0.1,1479078,7,211296.9,211329.0,210112,213089,1016.8,nvjet_tst_128x216_64x4_2x1_v_bz_coopA_TNT,Linear / GEMM
+0.1,1425765,168,8486.7,8448.0,8160,9472,189.2,nvjet_tst_64x104_64x10_4x1_v_bz_TNT,Linear / GEMM
+0.1,1396583,8,174572.9,174529.0,173313,175265,619.2,nvjet_tst_192x144_64x5_2x1_v_bz_coopB_TNT,Linear / GEMM
+0.1,1389253,168,8269.4,8192.0,7776,9376,320.7,nvjet_tst_64x88_64x11_4x1_v_bz_TNT,Linear / GEMM
+0.1,1300134,168,7738.9,7648.0,7360,9312,298.2,nvjet_tst_64x80_64x11_4x1_v_bz_TNT,Linear / GEMM
+0.1,1282694,224,5726.3,5696.0,5536,6624,143.3,nvjet_tst_64x8_64x16_1x2_h_bz_TNT,Linear / GEMM
+0.1,1279494,224,5712.0,5664.0,5472,6624,176.6,nvjet_tst_64x32_64x16_4x1_v_bz_splitK_TNT,Linear / GEMM
+0.1,1273862,8,159232.8,159440.5,158081,160289,697.3,nvjet_tst_128x152_64x6_2x1_v_bz_TNT,Linear / GEMM
+0.1,1273384,224,5684.8,5664.0,5472,6369,131.8,nvjet_tst_64x8_64x16_4x2_v_bz_TNT,Linear / GEMM
+0.1,1223015,168,7279.9,7264.0,7008,7904,132.6,nvjet_tst_64x56_64x14_4x2_v_bz_splitK_TNT,Linear / GEMM
+0.1,1214981,196,6198.9,6144.0,5952,7072,193.8,nvjet_tst_48x64_64x15_4x1_v_bz_TNN,Linear / GEMM
+0.1,1205572,224,5382.0,5344.0,5184,6272,162.8,nvjet_tst_64x16_64x16_4x1_v_bz_splitK_TNT,Linear / GEMM
+0.1,1185705,140,8469.3,8448.0,8128,9312,188.7,nvjet_tst_64x96_64x10_4x1_v_bz_TNT,Linear / GEMM
+0.1,1131973,9,125774.8,120225.0,119105,146720,11698.9,nvjet_tst_384x64_64x3_2x1_v_bz_coopB_TNN,Linear / GEMM
+0.1,1128519,168,6717.4,6656.0,6368,7584,223.0,nvjet_tst_64x40_64x16_1x2_h_bz_TNT,Linear / GEMM
+0.1,1104805,5,220961.0,220737.0,215073,227969,5721.2,nvjet_tst_128x224_64x4_2x1_v_bz_coopA_TNT,Linear / GEMM
+0.1,1031908,9,114656.4,111328.0,110753,141376,10026.7,nvjet_tst_384x32_64x4_2x1_v_bz_TNT,Linear / GEMM
+0.1,992068,8,124008.5,123680.5,123168,126593,1070.7,nvjet_tst_384x72_64x3_2x1_v_bz_coopA_TNT,Linear / GEMM
+0.1,959621,112,8568.0,8544.0,8225,9056,141.9,nvjet_tst_64x112_64x9_4x1_v_bz_TNT,Linear / GEMM
+0.1,884035,7,126290.7,119360.0,118880,145217,12122.6,nvjet_tst_384x56_64x3_2x1_v_bz_TNT,Linear / GEMM
+0.1,873569,168,5199.8,5152.0,4992,6016,186.8,nvjet_tst_64x8_64x16_4x1_v_bz_splitK_TNT,Linear / GEMM
+0.1,868420,8,108552.5,108465.0,108288,108897,263.4,nvjet_tst_384x16_64x4_2x1_v_bz_TNT,Linear / GEMM
+0.1,831396,6,138566.0,138448.5,137632,139521,734.8,nvjet_tst_384x104_64x3_2x1_v_bz_coopA_TNT,Linear / GEMM
+0.1,803813,6,133968.8,133936.5,133345,134625,432.5,nvjet_tst_128x120_64x6_2x1_v_bz_TNT,Linear / GEMM
+0.1,780740,6,130123.3,130080.5,128801,131584,971.3,nvjet_tst_384x88_64x3_2x1_v_bz_coopA_TNT,Linear / GEMM
+0.1,775491,140,5539.2,5504.0,5312,6464,195.5,nvjet_tst_64x16_64x16_4x2_v_bz_splitK_TNT,Linear / GEMM
+0.1,758981,6,126496.8,126384.5,125697,127297,618.5,nvjet_tst_384x80_64x3_2x1_v_bz_coopA_TNT,Linear / GEMM
+0.0,713155,112,6367.5,6352.0,5920,7136,251.7,nvjet_tst_64x8_64x16_4x2_h_bz_TNT,Linear / GEMM
+0.0,687011,251,2737.1,2528.0,1856,17728,1821.5,"void at::native::vectorized_gather_kernel<(int)16, long>(char *, char *, T2 *, int, long, long, long, long, bool)",Memory / fill / zero / misc
+0.0,666658,5,133331.6,133408.0,132705,134048,494.1,nvjet_tst_384x96_64x3_2x1_v_bz_coopA_TNT,Linear / GEMM
+0.0,654439,112,5843.2,5824.0,5504,7008,236.7,nvjet_tst_64x24_64x16_4x2_v_bz_splitK_TNT,Linear / GEMM
+0.0,628001,6,104666.8,104128.5,103872,106720,1135.1,nvjet_tst_384x8_64x4_2x1_v_bz_TNT,Linear / GEMM
+0.0,549602,5,109920.4,109856.0,109440,110496,470.8,nvjet_tst_384x24_64x4_2x1_v_bz_TNT,Linear / GEMM
+0.0,531459,4,132864.8,132752.5,131585,134369,1156.5,nvjet_tst_192x112_64x5_2x1_v_bz_TNT,Linear / GEMM
+0.0,498336,56,8898.9,8896.0,8608,9184,106.3,nvjet_tst_64x136_64x8_4x1_v_bz_TNT,Linear / GEMM
+0.0,462978,4,115744.5,115712.0,114529,117025,1157.9,nvjet_tst_384x40_64x3_2x1_v_bz_TNT,Linear / GEMM
+0.0,462562,2,231281.0,231281.0,229985,232577,1832.8,nvjet_tst_128x232_64x4_2x1_v_bz_coopA_TNT,Linear / GEMM
+0.0,422115,56,7537.8,7456.0,7264,8704,311.6,nvjet_tst_64x48_64x15_4x1_v_bz_TNT,Linear / GEMM
+0.0,349123,56,6234.3,6144.5,6016,7424,259.8,nvjet_tst_64x24_64x16_1x2_h_bz_TNT,Linear / GEMM
+0.0,293984,2,146992.0,146992.0,146624,147360,520.4,nvjet_tst_128x136_64x6_2x1_v_bz_TNT,Linear / GEMM
+0.0,234338,2,117169.0,117169.0,117153,117185,22.6,nvjet_tst_384x48_64x3_2x1_v_bz_TNT,Linear / GEMM
+0.0,114688,14,8192.0,10944.0,2272,12864,4412.6,"void at::native::<unnamed>::indexSelectSmallIndex<c10::BFloat16, long, unsigned int, (int)2, (int)2, (int)-2>(at::cuda::detail::TensorInfo<T1, T3>, at::cuda::detail::TensorInfo<const T1, T3>, at::cuda::detail::TensorInfo<const T2, T3>, int, int, T3, long)",Memory / fill / zero / misc
+0.0,16512,5,3302.4,3264.0,3136,3520,145.6,"void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[lambda() (instance 3)]::operator ()() const::[lambda() (instance 4)]::operator ()() const::[lambda(long) (instance 1)], std::array<char *, (unsigned long)2>, (int)4, TrivialOffsetCalculator<(int)1, unsigned int>, TrivialOffsetCalculator<(int)1, unsigned int>, at::native::memory::LoadWithCast<(int)1>, at::native::memory::StoreWithCast<(int)1>>(int, T1, T2, T4, T5, T6, T7)",Memory / fill / zero / misc
+0.0,13920,5,2784.0,2784.0,2560,3008,160.0,"void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctorOnSelf_add<int>, std::array<char *, (unsigned long)2>, (int)4, TrivialOffsetCalculator<(int)1, unsigned int>, TrivialOffsetCalculator<(int)1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, T1, T2, T4, T5, T6, T7)",Norm / RoPE / activation

@@ -1,0 +1,410 @@
+{
+  "timed_nvtx_range_ns": 2114725299,
+  "runner_wall_s": 2.114712519105524,
+  "report_total_kernel_ns_all_ranks": 1726855507,
+  "all_ranks_kernel_sum_to_wall": 0.816586205223244,
+  "per_device": [
+    {
+      "trace_device_id": 0,
+      "gpu_index": 0,
+      "gpu_uuid": "GPU-8768a358-0a23-92f4-8922-a3cb9d802093",
+      "phase": "all",
+      "device_peak_memory_bandwidth_bytes_per_s": 3352320000000,
+      "wall_ns": 2114725299,
+      "kernel_events": 97655,
+      "kernel_sum_ns": 1726855507,
+      "kernel_sum_to_wall": 0.816586205223244,
+      "kernel_union_to_wall": 0.8165861446952879,
+      "kernel_or_memop_union_to_wall": 0.8178227535358009,
+      "no_kernel_or_memop_to_wall": 0.18217724646419908
+    }
+  ],
+  "per_device_per_phase": [
+    {
+      "trace_device_id": 0,
+      "gpu_index": 0,
+      "gpu_uuid": "GPU-8768a358-0a23-92f4-8922-a3cb9d802093",
+      "phase": "all",
+      "device_peak_memory_bandwidth_bytes_per_s": 3352320000000,
+      "wall_ns": 2114725299,
+      "kernel_events": 97655,
+      "kernel_sum_ns": 1726855507,
+      "kernel_sum_to_wall": 0.816586205223244,
+      "kernel_union_to_wall": 0.8165861446952879,
+      "kernel_or_memop_union_to_wall": 0.8178227535358009,
+      "no_kernel_or_memop_to_wall": 0.18217724646419908
+    },
+    {
+      "trace_device_id": 0,
+      "gpu_index": 0,
+      "gpu_uuid": "GPU-8768a358-0a23-92f4-8922-a3cb9d802093",
+      "phase": "prefill",
+      "device_peak_memory_bandwidth_bytes_per_s": 3352320000000,
+      "wall_ns": 290848130,
+      "kernel_events": 1855,
+      "kernel_sum_ns": 263019160,
+      "kernel_sum_to_wall": 0.9043178651346323,
+      "kernel_union_to_wall": 0.9043178651346323,
+      "kernel_or_memop_union_to_wall": 0.9067026183046114,
+      "no_kernel_or_memop_to_wall": 0.09329738169538859
+    },
+    {
+      "trace_device_id": 0,
+      "gpu_index": 0,
+      "gpu_uuid": "GPU-8768a358-0a23-92f4-8922-a3cb9d802093",
+      "phase": "decode",
+      "device_peak_memory_bandwidth_bytes_per_s": 3352320000000,
+      "wall_ns": 1816850420,
+      "kernel_events": 95807,
+      "kernel_sum_ns": 1463394750,
+      "kernel_sum_to_wall": 0.8054569236360141,
+      "kernel_union_to_wall": 0.8054568531844245,
+      "kernel_or_memop_union_to_wall": 0.8065144454764747,
+      "no_kernel_or_memop_to_wall": 0.19348555452352534
+    }
+  ],
+  "categories": [
+    {
+      "category": "FlashAttention",
+      "time_ns": 1033718587,
+      "instances": 7812,
+      "kernel_time_share": 0.59861324981141
+    },
+    {
+      "category": "Linear / GEMM",
+      "time_ns": 463816362,
+      "instances": 30808,
+      "kernel_time_share": 0.26859013977710877
+    },
+    {
+      "category": "Norm / RoPE / activation",
+      "time_ns": 190297560,
+      "instances": 51225,
+      "kernel_time_share": 0.11019888996421981
+    },
+    {
+      "category": "KV cache store",
+      "time_ns": 22101568,
+      "instances": 7280,
+      "kernel_time_share": 0.012798736148107845
+    },
+    {
+      "category": "Sampler",
+      "time_ns": 16084852,
+      "instances": 260,
+      "kernel_time_share": 0.009314532648967023
+    },
+    {
+      "category": "Memory / fill / zero / misc",
+      "time_ns": 836578,
+      "instances": 270,
+      "kernel_time_share": 0.00048445165018661863
+    }
+  ],
+  "top_10_kernels": [
+    {
+      "Time (%)": "56.6",
+      "Total Time (ns)": "978230224",
+      "Instances": "6608",
+      "Avg (ns)": "148037.3",
+      "Med (ns)": "161793.0",
+      "Min (ns)": "28225",
+      "Max (ns)": "292322",
+      "StdDev (ns)": "46708.1",
+      "Name": "void flash::flash_fwd_splitkv_kernel<Flash_fwd_kernel_traits<(int)128, (int)64, (int)128, (int)4, (bool)0, (bool)0, cutlass::bfloat16_t, Flash_kernel_traits<(int)128, (int)64, (int)128, (int)4, cutlass::bfloat16_t>>, (bool)0, (bool)0, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0>(flash::Flash_fwd_params)",
+      "category": "FlashAttention"
+    },
+    {
+      "Time (%)": "3.8",
+      "Total Time (ns)": "65490453",
+      "Instances": "14392",
+      "Avg (ns)": "4550.5",
+      "Med (ns)": "3712.0",
+      "Min (ns)": "2016",
+      "Max (ns)": "111872",
+      "StdDev (ns)": "7330.3",
+      "Name": "triton_red_fused__to_copy_add_mean_mul_pow_rsqrt_0",
+      "category": "Norm / RoPE / activation"
+    },
+    {
+      "Time (%)": "2.7",
+      "Total Time (ns)": "46699899",
+      "Instances": "227",
+      "Avg (ns)": "205726.4",
+      "Med (ns)": "221953.0",
+      "Min (ns)": "151681",
+      "Max (ns)": "286945",
+      "StdDev (ns)": "36664.7",
+      "Name": "nvjet_tst_128x248_64x4_2x1_v_bz_coopA_TNT",
+      "category": "Linear / GEMM"
+    },
+    {
+      "Time (%)": "2.6",
+      "Total Time (ns)": "45095536",
+      "Instances": "14988",
+      "Avg (ns)": "3008.8",
+      "Med (ns)": "2176.0",
+      "Min (ns)": "1152",
+      "Max (ns)": "61025",
+      "StdDev (ns)": "6215.6",
+      "Name": "triton_per_fused__to_copy_add_mean_mul_pow_rsqrt_0",
+      "category": "Norm / RoPE / activation"
+    },
+    {
+      "Time (%)": "2.4",
+      "Total Time (ns)": "41275903",
+      "Instances": "140",
+      "Avg (ns)": "294827.9",
+      "Med (ns)": "294594.0",
+      "Min (ns)": "165473",
+      "Max (ns)": "502210",
+      "StdDev (ns)": "78393.5",
+      "Name": "void flash::flash_fwd_kernel<Flash_fwd_kernel_traits<(int)128, (int)128, (int)64, (int)4, (bool)0, (bool)0, cutlass::bfloat16_t, Flash_kernel_traits<(int)128, (int)128, (int)64, (int)4, cutlass::bfloat16_t>>, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0>(flash::Flash_fwd_params)",
+      "category": "FlashAttention"
+    },
+    {
+      "Time (%)": "2.2",
+      "Total Time (ns)": "37401291",
+      "Instances": "112",
+      "Avg (ns)": "333940.1",
+      "Med (ns)": "327042.0",
+      "Min (ns)": "300065",
+      "Max (ns)": "429890",
+      "StdDev (ns)": "27171.2",
+      "Name": "nvjet_tst_256x152_64x4_2x1_v_bz_coopA_TNT",
+      "category": "Linear / GEMM"
+    },
+    {
+      "Time (%)": "2.0",
+      "Total Time (ns)": "34753559",
+      "Instances": "93",
+      "Avg (ns)": "373694.2",
+      "Med (ns)": "462914.0",
+      "Min (ns)": "172545",
+      "Max (ns)": "619107",
+      "StdDev (ns)": "160071.0",
+      "Name": "nvjet_tst_192x208_64x4_2x1_v_bz_coopB_TNT",
+      "category": "Linear / GEMM"
+    },
+    {
+      "Time (%)": "1.7",
+      "Total Time (ns)": "29845792",
+      "Instances": "7280",
+      "Avg (ns)": "4099.7",
+      "Med (ns)": "2304.0",
+      "Min (ns)": "1056",
+      "Max (ns)": "116577",
+      "StdDev (ns)": "13736.5",
+      "Name": "triton_poi_fused_mul_silu_0",
+      "category": "Norm / RoPE / activation"
+    },
+    {
+      "Time (%)": "1.7",
+      "Total Time (ns)": "28555166",
+      "Instances": "7280",
+      "Avg (ns)": "3922.4",
+      "Med (ns)": "2624.0",
+      "Min (ns)": "1248",
+      "Max (ns)": "115969",
+      "StdDev (ns)": "10324.4",
+      "Name": "triton_poi_fused__to_copy_cat_0",
+      "category": "Norm / RoPE / activation"
+    },
+    {
+      "Time (%)": "1.6",
+      "Total Time (ns)": "26885322",
+      "Instances": "2436",
+      "Avg (ns)": "11036.7",
+      "Med (ns)": "10816.0",
+      "Min (ns)": "10112",
+      "Max (ns)": "18336",
+      "StdDev (ns)": "821.4",
+      "Name": "nvjet_tst_96x128_64x7_2x1_v_bz_TNN",
+      "category": "Linear / GEMM"
+    }
+  ],
+  "top_10_cuda_api": [
+    {
+      "Time (%)": "66.2",
+      "Total Time (ns)": "1151363151",
+      "Num Calls": "585",
+      "Avg (ns)": "1968142.1",
+      "Med (ns)": "6978.0",
+      "Min (ns)": "3171",
+      "Max (ns)": "31524320",
+      "StdDev (ns)": "3636340.4",
+      "Name": "cudaMemcpyAsync"
+    },
+    {
+      "Time (%)": "24.0",
+      "Total Time (ns)": "417867112",
+      "Num Calls": "80",
+      "Avg (ns)": "5223338.9",
+      "Med (ns)": "5743976.5",
+      "Min (ns)": "875502",
+      "Max (ns)": "7922924",
+      "StdDev (ns)": "1645214.7",
+      "Name": "cudaEventSynchronize"
+    },
+    {
+      "Time (%)": "9.0",
+      "Total Time (ns)": "156219344",
+      "Num Calls": "255",
+      "Avg (ns)": "612624.9",
+      "Med (ns)": "553179.0",
+      "Min (ns)": "500430",
+      "Max (ns)": "1328733",
+      "StdDev (ns)": "154008.8",
+      "Name": "cudaGraphLaunch_v10000"
+    },
+    {
+      "Time (%)": "0.3",
+      "Total Time (ns)": "5157909",
+      "Num Calls": "985",
+      "Avg (ns)": "5236.5",
+      "Med (ns)": "4533.0",
+      "Min (ns)": "3588",
+      "Max (ns)": "20909",
+      "StdDev (ns)": "2698.3",
+      "Name": "cuLaunchKernel"
+    },
+    {
+      "Time (%)": "0.2",
+      "Total Time (ns)": "3935435",
+      "Num Calls": "705",
+      "Avg (ns)": "5582.2",
+      "Med (ns)": "4519.0",
+      "Min (ns)": "3639",
+      "Max (ns)": "20394",
+      "StdDev (ns)": "3205.2",
+      "Name": "cuLaunchKernelEx"
+    },
+    {
+      "Time (%)": "0.1",
+      "Total Time (ns)": "2218005",
+      "Num Calls": "514",
+      "Avg (ns)": "4315.2",
+      "Med (ns)": "3653.5",
+      "Min (ns)": "2798",
+      "Max (ns)": "23151",
+      "StdDev (ns)": "2087.8",
+      "Name": "cudaMemsetAsync"
+    },
+    {
+      "Time (%)": "0.1",
+      "Total Time (ns)": "1184610",
+      "Num Calls": "165",
+      "Avg (ns)": "7179.5",
+      "Med (ns)": "5617.0",
+      "Min (ns)": "4179",
+      "Max (ns)": "35561",
+      "StdDev (ns)": "4256.5",
+      "Name": "cudaLaunchKernel"
+    },
+    {
+      "Time (%)": "0.0",
+      "Total Time (ns)": "431245",
+      "Num Calls": "110",
+      "Avg (ns)": "3920.4",
+      "Med (ns)": "3658.5",
+      "Min (ns)": "1960",
+      "Max (ns)": "12592",
+      "StdDev (ns)": "1397.8",
+      "Name": "cudaEventRecordWithFlags_v11010"
+    },
+    {
+      "Time (%)": "0.0",
+      "Total Time (ns)": "428857",
+      "Num Calls": "180",
+      "Avg (ns)": "2382.5",
+      "Med (ns)": "2195.0",
+      "Min (ns)": "1762",
+      "Max (ns)": "7334",
+      "StdDev (ns)": "737.7",
+      "Name": "cudaStreamSynchronize"
+    },
+    {
+      "Time (%)": "0.0",
+      "Total Time (ns)": "245408",
+      "Num Calls": "365",
+      "Avg (ns)": "672.4",
+      "Med (ns)": "691.0",
+      "Min (ns)": "336",
+      "Max (ns)": "1576",
+      "StdDev (ns)": "145.6",
+      "Name": "cudaStreamIsCapturing_v10000"
+    }
+  ],
+  "memory_operations": [
+    {
+      "Time (%)": "38.7",
+      "Total Time (ns)": "1013319",
+      "Count": "1024",
+      "Avg (ns)": "989.6",
+      "Med (ns)": "960.0",
+      "Min (ns)": "704",
+      "Max (ns)": "1632",
+      "StdDev (ns)": "146.1",
+      "Operation": "[CUDA memset]"
+    },
+    {
+      "Time (%)": "22.6",
+      "Total Time (ns)": "590945",
+      "Count": "285",
+      "Avg (ns)": "2073.5",
+      "Med (ns)": "1952.0",
+      "Min (ns)": "704",
+      "Max (ns)": "8608",
+      "StdDev (ns)": "1391.8",
+      "Operation": "[CUDA memcpy Host-to-Device]"
+    },
+    {
+      "Time (%)": "22.1",
+      "Total Time (ns)": "577735",
+      "Count": "379",
+      "Avg (ns)": "1524.4",
+      "Med (ns)": "1600.0",
+      "Min (ns)": "896",
+      "Max (ns)": "2305",
+      "StdDev (ns)": "293.1",
+      "Operation": "[CUDA memcpy Device-to-Device]"
+    },
+    {
+      "Time (%)": "16.6",
+      "Total Time (ns)": "433089",
+      "Count": "260",
+      "Avg (ns)": "1665.7",
+      "Med (ns)": "1632.0",
+      "Min (ns)": "1408",
+      "Max (ns)": "3296",
+      "StdDev (ns)": "239.2",
+      "Operation": "[CUDA memcpy Device-to-Host]"
+    }
+  ],
+  "correlated_memcpy": [
+    {
+      "direction": "Device-to-Host",
+      "host_api": "cudaMemcpyAsync_v3020",
+      "calls": 260,
+      "host_api_ns": 1149019280,
+      "device_copy_ns": 433089,
+      "bytes": 326776
+    },
+    {
+      "direction": "Host-to-Device",
+      "host_api": "cudaMemcpyAsync_v3020",
+      "calls": 285,
+      "host_api_ns": 1823076,
+      "device_copy_ns": 590945,
+      "bytes": 5267648
+    },
+    {
+      "direction": "Device-to-Device",
+      "host_api": "cudaMemcpyAsync_v3020",
+      "calls": 40,
+      "host_api_ns": 520795,
+      "device_copy_ns": 77410,
+      "bytes": 52792
+    }
+  ]
+}

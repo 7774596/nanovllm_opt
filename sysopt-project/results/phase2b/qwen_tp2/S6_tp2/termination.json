@@ -1,0 +1,15 @@
+{
+  "time_utc": "2026-12-01T09:23:09.628624+00:00",
+  "reason": "Over two minutes with both benchmark GPU ranks at 100% utilization and no initialization metadata or warmup output",
+  "signal": "SIGTERM",
+  "targets": [
+    {
+      "pid": 1822724,
+      "command": "/data/sza/nanovllm/.venv/bin/python benchmarks/run_phase2b_ablation.py --model /data/sza/nanovllm/models/Qwen3-0.6B --stage S6_tp2 --tp 2 --workload workloads/W2_mixed_varlen.json --output results/phase2b/qwen_tp2/S6_tp2 --also-workload workloads/W3_long_decode.json"
+    },
+    {
+      "pid": 1822777,
+      "command": "/data/sza/nanovllm/.venv/bin/python -B -s -c from multiprocessing.spawn import spawn_main; spawn_main(tracker_fd=19, pipe_handle=25) --multiprocessing-fork"
+    }
+  ]
+}

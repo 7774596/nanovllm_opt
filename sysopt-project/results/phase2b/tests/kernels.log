@@ -1,0 +1,23 @@
+Selected H800s: GPU-8768a358-0a23-92f4-8922-a3cb9d802093
+test_packed_rope (__main__.KernelTests) ... packed qwen False {'max_abs_diff': 0.0, 'cosine_similarity': 1.0}
+packed qwen True {'max_abs_diff': 0.0078125, 'cosine_similarity': 0.9999998807907104}
+packed llama False {'max_abs_diff': 0.0, 'cosine_similarity': 0.9999998807907104}
+packed llama True {'max_abs_diff': 0.0, 'cosine_similarity': 0.9999998807907104}
+ok
+test_paged_decode (__main__.KernelTests) ... paged 2 head-n32-s8-w4-p1-default {'max_abs_diff': 0.001953125, 'cosine_similarity': 1.0, 'torch_max_abs_diff': 7.62939453125e-06, 'torch_cosine': 1.0}
+paged 2 group-n32-s8-w4-p1-default {'max_abs_diff': 0.001953125, 'cosine_similarity': 1.0, 'torch_max_abs_diff': 7.62939453125e-06, 'torch_cosine': 1.0}
+paged 2 auto {'max_abs_diff': 0.001953125, 'cosine_similarity': 1.0000001192092896, 'torch_max_abs_diff': 0.001953125, 'torch_cosine': 0.9999998807907104}
+paged 4 head-n32-s8-w4-p1-default {'max_abs_diff': 0.001953125, 'cosine_similarity': 0.9999999403953552, 'torch_max_abs_diff': 7.62939453125e-06, 'torch_cosine': 0.9999998807907104}
+paged 4 group-n32-s8-w4-p1-default {'max_abs_diff': 0.001953125, 'cosine_similarity': 0.9999999403953552, 'torch_max_abs_diff': 7.62939453125e-06, 'torch_cosine': 0.9999998807907104}
+paged 4 auto {'max_abs_diff': 0.001953125, 'cosine_similarity': 0.9999998807907104, 'torch_max_abs_diff': 0.001953125, 'torch_cosine': 0.9999999403953552}
+ok
+test_pointwise (__main__.KernelTests) ... add_rms_norm qwen {'max_abs_diff': 0.0, 'cosine_similarity': 1.0}
+silu_and_mul qwen {'max_abs_diff': 0.0, 'cosine_similarity': 0.9999999403953552}
+add_rms_norm llama {'max_abs_diff': 0.0, 'cosine_similarity': 1.0}
+silu_and_mul llama {'max_abs_diff': 0.0, 'cosine_similarity': 1.0}
+ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 4.254s
+
+OK

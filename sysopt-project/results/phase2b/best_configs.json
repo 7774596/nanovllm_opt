@@ -1,0 +1,206 @@
+{
+  "ranking": "geometric mean of per-shape median do_bench latencies",
+  "peak_hbm_gbs": 3350,
+  "models": {
+    "qwen": {
+      "decode": "mma-n64-s4-w4-p2-default",
+      "decode_score_us": {
+        "mma-n64-s4-w4-p2-default": 70.53101048493083,
+        "mma-n64-s8-w4-p2-default": 71.64815237056683,
+        "mma-n64-s8-w4-p2-first": 71.71363160347616,
+        "mma-n64-s8-w4-p1-default": 72.60526797247726,
+        "mma-n64-s4-w4-p1-default": 72.67027645924442,
+        "mma-n128-s4-w4-p2-default": 72.94334368869907,
+        "mma-n64-s8-w2-p1-default": 73.10060709794267,
+        "mma-n64-s16-w4-p1-default": 73.76721318337306,
+        "mma-n64-s8-w4-p3-last": 74.42012148984348,
+        "mma-n128-s8-w4-p1-default": 74.78517191309948,
+        "mma-n32-s8-w4-p1-default": 74.99005487191353,
+        "mma-n64-s32-w4-p1-default": 77.46947681322608,
+        "mma-n64-s8-w8-p4-default": 80.93775535114833,
+        "mma-n16-s8-w4-p1-default": 85.6470028249842,
+        "mma-n64-s4-w4-p2-first": 101.61762580608412,
+        "group-n32-s8-w4-p1-default": 157.15118767141266,
+        "group-n16-s8-w4-p1-default": 161.65485452239267,
+        "group-n64-s8-w4-p1-default": 174.4831095683558,
+        "head-n32-s8-w4-p1-default": 181.6738971775063
+      },
+      "fa2_score_us": {
+        "0": 82.43039664424519,
+        "4": 85.5078419596738,
+        "8": 90.7626965175188,
+        "16": 98.59269071910884,
+        "32": 116.26043193206502
+      },
+      "packed_qkv": {
+        "decode": "quad",
+        "prefill": "octet_token"
+      },
+      "packed_qkv_score_us": {
+        "decode": {
+          "quad": 6.1417673971917335,
+          "head_w1": 6.168945389300105,
+          "quad_token": 6.3227492986452045,
+          "octet_token": 6.821968178295505,
+          "pair": 6.878219927006405,
+          "head": 7.492048212979442
+        },
+        "prefill": {
+          "octet_token": 33.15199911594391,
+          "quad": 33.31200033426285,
+          "quad_token": 36.25600039958954,
+          "pair": 47.80799895524979,
+          "head_w1": 64.54399973154071,
+          "head": 79.61600273847577
+        }
+      },
+      "pointwise": {
+        "add_rms_norm": {
+          "latency_ratios": {
+            "16": 0.9369368944185583,
+            "64": 1.1314102821224679,
+            "168": 0.9226519861153822,
+            "4096": 0.9708560915749658
+          },
+          "graph_latency_ratios": {
+            "16": 1.0853351090007282,
+            "64": 1.0587935915976758,
+            "168": 1.0312596991806215,
+            "4096": 0.9008404140241401
+          },
+          "all_shapes_within_3_percent": false
+        },
+        "silu_and_mul": {
+          "latency_ratios": {
+            "16": 1.1059603006406409,
+            "64": 1.0173410890838845,
+            "168": 1.0213903818220273,
+            "4096": 1.1525773422297843
+          },
+          "graph_latency_ratios": {
+            "16": 0.9924598792872034,
+            "64": 1.0033548112933677,
+            "168": 1.2240073249436303,
+            "4096": 1.262143409450693
+          },
+          "all_shapes_within_3_percent": false
+        }
+      }
+    },
+    "llama": {
+      "decode": "mma-n64-s4-w4-p2-default",
+      "decode_score_us": {
+        "mma-n64-s4-w4-p2-default": 74.72501245125075,
+        "mma-n64-s4-w4-p2-first": 75.1050470859,
+        "mma-n64-s8-w4-p2-default": 75.77330101325542,
+        "mma-n64-s8-w4-p2-first": 76.08826469089225,
+        "mma-n128-s4-w4-p2-default": 76.39486051733404,
+        "mma-n64-s4-w4-p1-default": 76.53925276168883,
+        "mma-n64-s8-w4-p1-default": 76.80434818623479,
+        "mma-n64-s8-w2-p1-default": 77.37197319113781,
+        "mma-n64-s8-w4-p3-last": 78.3763874033544,
+        "mma-n64-s16-w4-p1-default": 78.5213294501814,
+        "mma-n128-s8-w4-p1-default": 78.72953077649987,
+        "mma-n32-s8-w4-p1-default": 79.35262639427275,
+        "mma-n64-s32-w4-p1-default": 82.95480957191832,
+        "mma-n64-s8-w8-p4-default": 84.22432881081376,
+        "mma-n16-s8-w4-p1-default": 90.22210374410754,
+        "group-n16-s8-w4-p1-default": 252.7315713854238,
+        "group-n32-s8-w4-p1-default": 260.6675035322843,
+        "head-n32-s8-w4-p1-default": 327.85543254933316,
+        "group-n64-s8-w4-p1-default": 386.1364411188423
+      },
+      "fa2_score_us": {
+        "0": 82.14736633420617,
+        "4": 85.77511434194997,
+        "8": 94.28922662723193,
+        "16": 102.8705637893819,
+        "32": 122.92549896786596
+      },
+      "packed_qkv": {
+        "decode": "pair",
+        "prefill": "octet_token"
+      },
+      "packed_qkv_score_us": {
+        "decode": {
+          "pair": 6.575367846032057,
+          "quad": 6.57668396911457,
+          "octet_token": 6.613536374168034,
+          "quad_token": 6.621081392009797,
+          "head_w1": 7.097241350205688,
+          "head": 7.375787324707015
+        },
+        "prefill": {
+          "octet_token": 46.17600142955779,
+          "quad": 46.6880016028881,
+          "quad_token": 53.615998476743705,
+          "pair": 62.84800171852113,
+          "head_w1": 105.15200346708299,
+          "head": 110.33599823713307
+        }
+      },
+      "pointwise": {
+        "add_rms_norm": {
+          "latency_ratios": {
+            "16": 0.646387843849868,
+            "64": 0.6605839481960298,
+            "168": 0.7355242490243954,
+            "4096": 0.7535007510502956
+          },
+          "graph_latency_ratios": {
+            "16": 0.6024629747310091,
+            "64": 0.5985871074078359,
+            "168": 0.6333277079343181,
+            "4096": 0.7434486770774532
+          },
+          "all_shapes_within_3_percent": true
+        },
+        "silu_and_mul": {
+          "latency_ratios": {
+            "16": 0.851428598988118,
+            "64": 0.8658536484371007,
+            "168": 0.7714285615293093,
+            "4096": 0.5033483751799716
+          },
+          "graph_latency_ratios": {
+            "16": 0.715188000968002,
+            "64": 0.7082577808645404,
+            "168": 0.6885839654215856,
+            "4096": 0.5757326126945029
+          },
+          "all_shapes_within_3_percent": true
+        }
+      }
+    }
+  },
+  "gpu": {
+    "index": "0",
+    "uuid": "GPU-8768a358-0a23-92f4-8922-a3cb9d802093",
+    "name": "NVIDIA H800",
+    "pci_bus_id": "00000000:09:00.0",
+    "memory_used_mib": "0",
+    "memory_total_mib": "81559",
+    "sm_mhz": "345",
+    "sm_max_mhz": "1980",
+    "memory_mhz": "2619",
+    "memory_max_mhz": "2619",
+    "temperature_c": "36",
+    "pstate": "P0",
+    "driver": "575.57.08",
+    "utilization_percent": "0",
+    "cpu_affinity": "0-47,96-143",
+    "numa_affinity": "0",
+    "links": {
+      "0": "X",
+      "1": "PXB",
+      "2": "NODE",
+      "3": "NODE",
+      "4": "SYS"
+    }
+  },
+  "timing": {
+    "warmup_ms": 10,
+    "rep_ms": 30,
+    "method": "triton.testing.do_bench median with per-call cache flush"
+  }
+}

@@ -1,0 +1,1728 @@
+diff --git a/nanovllm/config.py b/nanovllm/config.py
+index 7066cbe..4d0f73a 100644
+--- a/nanovllm/config.py
++++ b/nanovllm/config.py
+@@ -12,6 +12,19 @@ class Config:
+     gpu_memory_utilization: float = 0.9
+     tensor_parallel_size: int = 1
+     enforce_eager: bool = False
++    opt_prefix_aware_schedule: bool = False
++    opt_fast_block_manager: bool = False
++    opt_greedy_sampler: bool = False
++    opt_persistent_staging: bool = False
++    opt_graph_logits_sampler: bool = False
++    opt_async_overlap: bool = False
++    opt_numa_pin: bool = False
++    opt_fast_tp_ipc: bool = False
++    opt_custom_tp_allreduce: bool = False
++    opt_triton_fused_ops: bool = False
++    opt_triton_decode_attn: bool = False
++    triton_decode_attn_config: str = "auto"
++    numa_node_override: int | None = None
+     hf_config: AutoConfig | None = None
+     eos: int = -1
+     kvcache_block_size: int = 256
+diff --git a/nanovllm/engine/block_manager.py b/nanovllm/engine/block_manager.py
+index a48989c..35e1f72 100644
+--- a/nanovllm/engine/block_manager.py
++++ b/nanovllm/engine/block_manager.py
+@@ -3,6 +3,7 @@ import xxhash
+ import numpy as np
+ 
+ from nanovllm.engine.sequence import Sequence
++from nanovllm.engine.ordered_queue import OrderedQueue
+ 
+ 
+ class Block:
+@@ -25,11 +26,12 @@ class Block:
+ 
+ class BlockManager:
+ 
+-    def __init__(self, num_blocks: int, block_size: int):
++    def __init__(self, num_blocks: int, block_size: int, fast: bool = False):
+         self.block_size = block_size
++        self.fast = fast
+         self.blocks: list[Block] = [Block(i) for i in range(num_blocks)]
+         self.hash_to_block_id: dict[int, int] = dict()
+-        self.free_block_ids: deque[int] = deque(range(num_blocks))
++        self.free_block_ids = (OrderedQueue if fast else deque)(range(num_blocks))
+         self.used_block_ids: set[int] = set()
+ 
+     @classmethod
+@@ -40,6 +42,16 @@ class BlockManager:
+         h.update(np.array(token_ids).tobytes())
+         return h.intdigest()
+ 
++    def block_hash(self, seq: Sequence, index: int, token_ids: list[int], prefix: int):
++        if not self.fast:
++            return self.compute_hash(token_ids, prefix)
++        if seq.block_hashes is None:
++            seq.block_hashes = []
++        hashes = seq.block_hashes
++        if index == len(hashes):
++            hashes.append(self.compute_hash(token_ids, prefix))
++        return hashes[index]
++
+     def _allocate_block(self) -> int:
+         block_id = self.free_block_ids.popleft()
+         block = self.blocks[block_id]
+@@ -61,7 +73,7 @@ class BlockManager:
+         num_new_blocks = seq.num_blocks
+         for i in range(seq.num_blocks - 1):
+             token_ids = seq.block(i)
+-            h = self.compute_hash(token_ids, h)
++            h = self.block_hash(seq, i, token_ids, h)
+             block_id = self.hash_to_block_id.get(h, -1)
+             if block_id == -1 or self.blocks[block_id].token_ids != token_ids:
+                 break
+@@ -77,7 +89,7 @@ class BlockManager:
+         h = -1
+         for i in range(num_cached_blocks):
+             token_ids = seq.block(i)
+-            h = self.compute_hash(token_ids, h)
++            h = self.block_hash(seq, i, token_ids, h)
+             block_id = self.hash_to_block_id[h]
+             block = self.blocks[block_id]
+             if block_id in self.used_block_ids:
+@@ -115,6 +127,6 @@ class BlockManager:
+         for i in range(start, end):
+             block = self.blocks[seq.block_table[i]]
+             token_ids = seq.block(i)
+-            h = self.compute_hash(token_ids, h)
++            h = self.block_hash(seq, i, token_ids, h)
+             block.update(h, token_ids)
+             self.hash_to_block_id[h] = block.block_id
+diff --git a/nanovllm/engine/decode_staging.py b/nanovllm/engine/decode_staging.py
+new file mode 100644
+index 0000000..1d53a33
+--- /dev/null
++++ b/nanovllm/engine/decode_staging.py
+@@ -0,0 +1,69 @@
++import torch
++from nanovllm.engine.tp_ipc import DecodeFrame
++
++
++class DecodeStaging:
++    """One packed CPU-to-CUDA transfer for a replay bucket."""
++
++    def __init__(self, rows: int, blocks: int, persistent: bool):
++        self.rows = rows
++        self.blocks = blocks
++        size = rows * (16 + 4 * (3 + blocks))
++        self.device = torch.empty(size, device="cuda", dtype=torch.uint8)
++        self.views = self._views(self.device)
++        self.host = []
++        if persistent:
++            for _ in range(2):
++                storage = torch.empty(size, device="cpu", dtype=torch.uint8, pin_memory=True)
++                self.host.append((storage, tuple(view.numpy() for view in self._views(storage))))
++
++    def _views(self, storage):
++        first = self.rows * 16
++        last = first + self.rows * 12
++        ids, positions = storage[:first].view(torch.int64).reshape(2, self.rows)
++        slots, lengths = storage[first:first + self.rows * 8].view(torch.int32).reshape(2, self.rows)
++        temperatures = storage[first + self.rows * 8:last].view(torch.float32)
++        tables = storage[last:].view(torch.int32).reshape(self.rows, self.blocks)
++        return ids, positions, slots, lengths, temperatures, tables
++
++    def pack(self, seqs, block_size, rank, ahead=0, buffer=0):
++        count = len(seqs)
++        storage, (ids, positions, slots, lengths, temperatures, tables) = self.host[buffer]
++        if isinstance(seqs, DecodeFrame):
++            source_ids, source_pos, source_slots, source_lens, source_tables = seqs.columns(seqs.packed)
++            ids[:count], positions[:count] = source_ids, source_pos
++            slots[:count], lengths[:count] = source_slots, source_lens
++            tables[:count, :seqs.width] = source_tables
++            tables[:count, seqs.width:] = -1
++        else:
++            for i, seq in enumerate(seqs):
++                length = len(seq) + ahead
++                ids[i] = seq.last_token
++                positions[i] = length - 1
++                slots[i] = seq.block_table[-1] * block_size + seq.last_block_num_tokens + ahead - 1
++                lengths[i] = length
++                row = seq.block_table
++                tables[i, :len(row)] = row
++                tables[i, len(row):] = -1
++                temperatures[i] = seq.temperature if rank == 0 else 1.0
++        ids[count:] = 0
++        positions[count:] = 0
++        slots[count:] = -1
++        lengths[count:] = 0
++        temperatures[count:] = 1.0
++        tables[count:] = -1
++        self.device.copy_(storage, non_blocking=True)
++
++    def from_tensors(self, ids, positions, context, temperatures):
++        count = ids.numel()
++        graph_ids, graph_positions, slots, lengths, temps, tables = self.views
++        graph_ids[:count].copy_(ids)
++        graph_positions[:count].copy_(positions)
++        slots[:count].copy_(context.slot_mapping)
++        lengths[:count].copy_(context.context_lens)
++        slots[count:].fill_(-1)
++        lengths[count:].zero_()
++        tables[:count, :context.block_tables.size(1)].copy_(context.block_tables)
++        if temperatures is not None:
++            temps[:count].copy_(temperatures)
++            temps[count:].fill_(1.0)
+diff --git a/nanovllm/engine/llm_engine.py b/nanovllm/engine/llm_engine.py
+index 3685094..330cd9c 100644
+--- a/nanovllm/engine/llm_engine.py
++++ b/nanovllm/engine/llm_engine.py
+@@ -1,4 +1,5 @@
+ import atexit
++from contextlib import contextmanager
+ from dataclasses import fields
+ from time import perf_counter
+ from tqdm.auto import tqdm
+@@ -29,6 +30,11 @@ class LLMEngine:
+             self.ps.append(process)
+             self.events.append(event)
+         self.model_runner = ModelRunner(config, 0, self.events)
++        self.allow_greedy = config.opt_greedy_sampler
++        self.overlap_enabled = config.opt_async_overlap and config.tensor_parallel_size == 1
++        self.batch_open = False
++        self.pending_decode = None
++        self.overlapped_steps = 0
+         self.tokenizer = AutoTokenizer.from_pretrained(config.model, use_fast=True)
+         config.eos = self.tokenizer.eos_token_id
+         self.scheduler = Scheduler(config)
+@@ -41,6 +47,10 @@ class LLMEngine:
+             p.join()
+ 
+     def add_request(self, prompt: str | list[int], sampling_params: SamplingParams):
++        if sampling_params.temperature == 0 and not self.allow_greedy:
++            raise ValueError("temperature=0 requires opt_greedy_sampler")
++        if self.pending_decode is not None:
++            raise RuntimeError("Finish the queued decode before adding requests")
+         if isinstance(prompt, str):
+             prompt = self.tokenizer.encode(prompt)
+         seq = Sequence(prompt, sampling_params)
+@@ -49,7 +59,19 @@ class LLMEngine:
+     def step(self):
+         seqs, is_prefill = self.scheduler.schedule()
+         num_tokens = sum(seq.num_scheduled_tokens for seq in seqs) if is_prefill else -len(seqs)
+-        token_ids = self.model_runner.call("run", seqs, is_prefill)
++        if self.pending_decode is not None:
++            assert not is_prefill and seqs == self.pending_decode
++            token_ids = self.model_runner.read_decode(1, len(seqs))
++            self.pending_decode = None
++        elif (self.overlap_enabled and self.batch_open and not is_prefill
++              and self.scheduler.can_overlap_decode(seqs)):
++            previous = self.model_runner.submit_decode(seqs, 0)
++            self.model_runner.submit_decode(seqs, 1, ahead=1, previous=previous)
++            self.pending_decode = seqs
++            self.overlapped_steps += 1
++            token_ids = self.model_runner.read_decode(0, len(seqs))
++        else:
++            token_ids = self.model_runner.call("run", seqs, is_prefill)
+         self.scheduler.postprocess(seqs, token_ids, is_prefill)
+         outputs = [(seq.seq_id, seq.completion_token_ids) for seq in seqs if seq.is_finished]
+         return outputs, num_tokens
+@@ -57,6 +79,16 @@ class LLMEngine:
+     def is_finished(self):
+         return self.scheduler.is_finished()
+ 
++    @contextmanager
++    def decode_pipeline(self):
++        """Allow one lookahead in a closed batch whose admission is complete."""
++        old = self.batch_open
++        self.batch_open = True
++        try:
++            yield
++        finally:
++            self.batch_open = old
++
+     def generate(
+         self,
+         prompts: list[str] | list[list[int]],
+@@ -70,20 +102,21 @@ class LLMEngine:
+             self.add_request(prompt, sp)
+         outputs = {}
+         prefill_throughput = decode_throughput = 0.
+-        while not self.is_finished():
+-            t = perf_counter()
+-            output, num_tokens = self.step()
+-            if num_tokens > 0:
+-                prefill_throughput = num_tokens / (perf_counter() - t)
+-            else:
+-                decode_throughput = -num_tokens / (perf_counter() - t)
+-            pbar.set_postfix({
+-                "Prefill": f"{int(prefill_throughput)}tok/s",
+-                "Decode": f"{int(decode_throughput)}tok/s",
+-            })
+-            for seq_id, token_ids in output:
+-                outputs[seq_id] = token_ids
+-                pbar.update(1)
++        with self.decode_pipeline():
++            while not self.is_finished():
++                t = perf_counter()
++                output, num_tokens = self.step()
++                if num_tokens > 0:
++                    prefill_throughput = num_tokens / (perf_counter() - t)
++                else:
++                    decode_throughput = -num_tokens / (perf_counter() - t)
++                pbar.set_postfix({
++                    "Prefill": f"{int(prefill_throughput)}tok/s",
++                    "Decode": f"{int(decode_throughput)}tok/s",
++                })
++                for seq_id, token_ids in output:
++                    outputs[seq_id] = token_ids
++                    pbar.update(1)
+         pbar.close()
+         outputs = [outputs[seq_id] for seq_id in sorted(outputs.keys())]
+         outputs = [{"text": self.tokenizer.decode(token_ids), "token_ids": token_ids} for token_ids in outputs]
+diff --git a/nanovllm/engine/model_runner.py b/nanovllm/engine/model_runner.py
+index 71d9883..102f98b 100644
+--- a/nanovllm/engine/model_runner.py
++++ b/nanovllm/engine/model_runner.py
+@@ -1,13 +1,24 @@
+ import pickle
++import os
+ import torch
+ import torch.distributed as dist
+ from multiprocessing.synchronize import Event
+ from multiprocessing.shared_memory import SharedMemory
+ 
+ from nanovllm.config import Config
++from nanovllm.engine.decode_staging import DecodeStaging
+ from nanovllm.engine.sequence import Sequence
++from nanovllm.engine.topology import pin_worker
++from nanovllm.engine.tp_ipc import DecodeFrame, capacity, read_frame, write_frame
++from nanovllm.layers.activation import SiluAndMul
++from nanovllm.layers.attention import Attention
++from nanovllm.layers.embed_head import VocabParallelEmbedding
++from nanovllm.layers.layernorm import RMSNorm
++from nanovllm.layers.linear import RowParallelLinear
++from nanovllm.layers.tp_reduce import PeerAllReduce, configure_transport
++from nanovllm.models.llama import LlamaForCausalLM
+ from nanovllm.models.qwen3 import Qwen3ForCausalLM
+-from nanovllm.layers.sampler import Sampler
++from nanovllm.layers.sampler import Sampler, graph_sample
+ from nanovllm.utils.context import set_context, get_context, reset_context
+ from nanovllm.utils.loader import load_model
+ 
+@@ -23,24 +34,59 @@ class ModelRunner:
+         self.rank = rank
+         self.event = event
+ 
++        self.affinity_before = os.sched_getaffinity(0) if config.opt_numa_pin else None
++        self.numa = pin_worker(rank, config.numa_node_override) if config.opt_numa_pin else None
++        self.peer_access = None
++        self.nccl_environment = {}
++        if config.opt_custom_tp_allreduce and self.world_size == 2:
++            self.nccl_environment = {key: os.environ.get(key) for key in ("NCCL_ALGO", "NCCL_PROTO")}
++            torch.cuda.set_device(rank)
++            self.peer_access = configure_transport(rank, self.world_size)
+         dist.init_process_group("nccl", "tcp://localhost:2333", world_size=self.world_size, rank=rank)
+         torch.cuda.set_device(rank)
+         default_dtype = torch.get_default_dtype()
+         torch.set_default_dtype(hf_config.dtype)
+         torch.set_default_device("cuda")
+-        self.model = Qwen3ForCausalLM(hf_config)
++        architectures = hf_config.architectures or []
++        if "LlamaForCausalLM" in architectures:
++            self.model = LlamaForCausalLM(hf_config)
++        elif "Qwen3ForCausalLM" in architectures:
++            self.model = Qwen3ForCausalLM(hf_config)
++        else:
++            raise ValueError(f"Unsupported architecture: {architectures}")
++        self.configure_gpu_operators()
++        self.reducer = None
++        if config.opt_custom_tp_allreduce and self.world_size == 2:
++            self.reducer = PeerAllReduce(hf_config.dtype, self.peer_access)
++            for module in self.model.modules():
++                if isinstance(module, (RowParallelLinear, VocabParallelEmbedding)):
++                    module.reducer = self.reducer
+         load_model(self.model, config.model)
+         self.sampler = Sampler()
+         self.warmup_model()
+         self.allocate_kv_cache()
++        self.decode_buckets = {}
++        if config.opt_persistent_staging:
++            max_blocks = (config.max_model_len + self.block_size - 1) // self.block_size
++            self.eager_staging = DecodeStaging(config.max_num_seqs, max_blocks, persistent=True)
++        if config.opt_async_overlap and self.world_size == 1:
++            self.host_samples = [
++                torch.empty(config.max_num_seqs, dtype=torch.int64, device="cpu", pin_memory=True)
++                for _ in range(2)
++            ]
++            self.sample_ready = [torch.cuda.Event() for _ in range(2)]
+         if not self.enforce_eager:
+-            self.capture_cudagraph()
++            if config.opt_graph_logits_sampler or config.opt_persistent_staging or config.opt_triton_decode_attn:
++                self.capture_decode_graphs()
++            else:
++                self.capture_cudagraph()
+         torch.set_default_device("cpu")
+         torch.set_default_dtype(default_dtype)
+ 
+         if self.world_size > 1:
+             if rank == 0:
+-                self.shm = SharedMemory(name="nanovllm", create=True, size=2**20)
++                size = capacity(config) if config.opt_fast_tp_ipc else 2**20
++                self.shm = SharedMemory(name="nanovllm", create=True, size=size)
+                 dist.barrier()
+             else:
+                 dist.barrier()
+@@ -54,9 +100,19 @@ class ModelRunner:
+             if self.rank == 0:
+                 self.shm.unlink()
+         if not self.enforce_eager:
++            if self.decode_buckets:
++                torch.cuda.synchronize()
++                self.decode_buckets.clear()
+             del self.graphs, self.graph_pool
+         torch.cuda.synchronize()
+         dist.destroy_process_group()
++        for key, value in self.nccl_environment.items():
++            if value is None:
++                os.environ.pop(key, None)
++            else:
++                os.environ[key] = value
++        if self.affinity_before is not None:
++            os.sched_setaffinity(0, self.affinity_before)
+ 
+     def loop(self):
+         while True:
+@@ -68,17 +124,23 @@ class ModelRunner:
+     def read_shm(self):
+         assert self.world_size > 1 and self.rank > 0
+         self.event.wait()
+-        n = int.from_bytes(self.shm.buf[0:4], "little")
+-        method_name, *args = pickle.loads(self.shm.buf[4:n+4])
++        if self.config.opt_fast_tp_ipc:
++            method_name, args = read_frame(self.shm.buf)
++        else:
++            n = int.from_bytes(self.shm.buf[0:4], "little")
++            method_name, *args = pickle.loads(self.shm.buf[4:n+4])
+         self.event.clear()
+         return method_name, args
+ 
+     def write_shm(self, method_name, *args):
+         assert self.world_size > 1 and self.rank == 0
+-        data = pickle.dumps([method_name, *args])
+-        n = len(data)
+-        self.shm.buf[0:4] = n.to_bytes(4, "little")
+-        self.shm.buf[4:n+4] = data
++        if self.config.opt_fast_tp_ipc:
++            write_frame(self.shm.buf, method_name, args, self.block_size)
++        else:
++            data = pickle.dumps([method_name, *args])
++            n = len(data)
++            self.shm.buf[0:4] = n.to_bytes(4, "little")
++            self.shm.buf[4:n+4] = data
+         for event in self.event:
+             event.set()
+ 
+@@ -100,6 +162,34 @@ class ModelRunner:
+         self.run(seqs, True)
+         torch.cuda.empty_cache()
+ 
++    def configure_gpu_operators(self):
++        config = self.config
++        if not (config.opt_triton_fused_ops or config.opt_triton_decode_attn):
++            return
++        from nanovllm.layers.triton_ops import ADD_RMS_NORM_MODELS, SILU_AND_MUL_MODELS
++
++        device = torch.device("cuda", self.rank)
++        hopper = torch.cuda.get_device_capability(device) == (9, 0)
++        fused = config.opt_triton_fused_ops and hopper and config.hf_config.dtype == torch.bfloat16
++        model_type = config.hf_config.model_type
++        workspace = decode_config = None
++        for module in self.model.modules():
++            if isinstance(module, Attention):
++                module.fused_ops = fused
++                group = module.num_heads // module.num_kv_heads
++                if (config.opt_triton_decode_attn and hopper and config.hf_config.dtype == torch.bfloat16
++                        and module.head_dim == 128 and self.block_size == 256 and group in (2, 4)):
++                    if workspace is None:
++                        from nanovllm.layers.triton_decode_attn import DecodeConfig, DecodeWorkspace
++
++                        decode_config = DecodeConfig.resolve(config.triton_decode_attn_config, group)
++                        workspace = DecodeWorkspace(config.max_num_seqs, module.num_heads, module.head_dim, device)
++                    module.decode_workspace, module.decode_config = workspace, decode_config
++            elif isinstance(module, RMSNorm):
++                module.use_triton_add = fused and model_type in ADD_RMS_NORM_MODELS
++            elif isinstance(module, SiluAndMul):
++                module.use_triton = fused and model_type in SILU_AND_MUL_MODELS
++
+     def allocate_kv_cache(self):
+         config = self.config
+         hf_config = config.hf_config
+@@ -169,16 +259,21 @@ class ModelRunner:
+         set_context(True, cu_seqlens_q, cu_seqlens_k, max_seqlen_q, max_seqlen_k, slot_mapping, None, block_tables)
+         return input_ids, positions
+ 
+-    def prepare_decode(self, seqs: list[Sequence]):
++    def prepare_decode(self, seqs: list[Sequence], ahead: int = 0):
++        if isinstance(seqs, DecodeFrame):
++            storage = torch.from_numpy(seqs.packed).pin_memory().cuda(non_blocking=True)
++            ids, positions, slots, lengths, block_tables = seqs.columns(storage)
++            set_context(False, slot_mapping=slots, context_lens=lengths, block_tables=block_tables)
++            return ids.long(), positions.long()
+         input_ids = []
+         positions = []
+         slot_mapping = []
+         context_lens = []
+         for seq in seqs:
+             input_ids.append(seq.last_token)
+-            positions.append(len(seq) - 1)
+-            context_lens.append(len(seq))
+-            slot_mapping.append(seq.block_table[-1] * self.block_size + seq.last_block_num_tokens  - 1)
++            positions.append(len(seq) + ahead - 1)
++            context_lens.append(len(seq) + ahead)
++            slot_mapping.append(seq.block_table[-1] * self.block_size + seq.last_block_num_tokens + ahead - 1)
+         input_ids = torch.tensor(input_ids, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
+         positions = torch.tensor(positions, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
+         slot_mapping = torch.tensor(slot_mapping, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
+@@ -212,13 +307,141 @@ class ModelRunner:
+             return self.model.compute_logits(graph_vars["outputs"][:bs])
+ 
+     def run(self, seqs: list[Sequence], is_prefill: bool) -> list[int]:
++        if not is_prefill and (self.decode_buckets or self.config.opt_persistent_staging):
++            tokens = self.decode(seqs)
++            return tokens.tolist() if self.rank == 0 else None
+         input_ids, positions = self.prepare_prefill(seqs) if is_prefill else self.prepare_decode(seqs)
+         temperatures = self.prepare_sample(seqs) if self.rank == 0 else None
+         logits = self.run_model(input_ids, positions, is_prefill)
+-        token_ids = self.sampler(logits, temperatures).tolist() if self.rank == 0 else None
++        token_ids = self.sample(logits, temperatures, seqs).tolist() if self.rank == 0 else None
+         reset_context()
+         return token_ids
+ 
++    def greedy(self, seqs):
++        return self.config.opt_greedy_sampler and all(seq.temperature <= 1e-3 for seq in seqs)
++
++    def sample(self, logits, temperatures, seqs):
++        if self.greedy(seqs):
++            return logits.argmax(dim=-1)
++        if self.config.opt_greedy_sampler and any(seq.temperature == 0 for seq in seqs):
++            safe_temperatures = torch.where(temperatures == 0, 1.0, temperatures)
++            tokens = self.sampler(logits, safe_temperatures)
++            return torch.where(temperatures == 0, logits.argmax(dim=-1), tokens)
++        return self.sampler(logits, temperatures)
++
++    @torch.inference_mode()
++    def decode(self, seqs, ahead=0, previous=None, buffer=0):
++        count = len(seqs)
++        graph_bs = next((size for size in self.graph_bs if size >= count), None) if self.decode_buckets else None
++        bucket = self.decode_buckets.get(graph_bs)
++        if bucket is not None:
++            staging, graph, output, logits, sampled = bucket
++            if self.config.opt_persistent_staging:
++                staging.pack(seqs, self.block_size, self.rank, ahead, buffer)
++            else:
++                ids, positions = self.prepare_decode(seqs, ahead)
++                temperatures = self.prepare_sample(seqs) if self.rank == 0 else None
++                staging.from_tensors(ids, positions, get_context(), temperatures)
++            ids, _, slots, lengths, temperatures, blocks = staging.views
++            if previous is not None:
++                ids[:count].copy_(previous)
++            set_context(False, slot_mapping=slots, context_lens=lengths, block_tables=blocks)
++            graph.replay()
++            if not self.config.opt_graph_logits_sampler:
++                logits = self.model.compute_logits(output[:count])
++            if self.rank == 0:
++                if sampled is not None and (not self.config.opt_greedy_sampler or self.greedy(seqs)):
++                    result = sampled[:count]
++                elif self.config.opt_persistent_staging or self.config.opt_graph_logits_sampler:
++                    if logits is None:
++                        logits = self.model.compute_logits(output[:count])
++                    result = self.sample(logits[:count], temperatures[:count], seqs)
++                else:
++                    result = self.sample(logits, self.prepare_sample(seqs), seqs)
++            else:
++                result = None
++        else:
++            if self.config.opt_persistent_staging:
++                self.eager_staging.pack(seqs, self.block_size, self.rank, ahead, buffer)
++                ids, positions, slots, lengths, temperatures, blocks = self.eager_staging.views
++                ids, positions, temperatures = ids[:count], positions[:count], temperatures[:count]
++                set_context(False, slot_mapping=slots[:count], context_lens=lengths[:count],
++                            block_tables=blocks[:count])
++            else:
++                ids, positions = self.prepare_decode(seqs, ahead)
++                temperatures = self.prepare_sample(seqs) if self.rank == 0 else None
++            if previous is not None:
++                ids.copy_(previous)
++            logits = self.run_model(ids, positions, False) if not self.decode_buckets else (
++                self.model.compute_logits(self.model(ids, positions))
++            )
++            result = self.sample(logits, temperatures, seqs) if self.rank == 0 else None
++        reset_context()
++        return result
++
++    def submit_decode(self, seqs, buffer, ahead=0, previous=None):
++        tokens = self.decode(seqs, ahead, previous, buffer)
++        self.host_samples[buffer][:len(seqs)].copy_(tokens, non_blocking=True)
++        self.sample_ready[buffer].record()
++        return tokens
++
++    def read_decode(self, buffer, count):
++        self.sample_ready[buffer].synchronize()
++        return self.host_samples[buffer][:count].tolist()
++
++    @torch.inference_mode()
++    def capture_decode_graphs(self):
++        config = self.config
++        max_bs = min(config.max_num_seqs, 512)
++        max_blocks = (config.max_model_len + self.block_size - 1) // self.block_size
++        dense = 8 if config.opt_graph_logits_sampler else 16
++        buckets = {size for size in (1, 2, 4, 8, *range(16, max_bs, dense), max_bs) if size <= max_bs}
++        self.graph_bs = sorted(buckets)
++        self.graphs = {}
++        self.graph_pool = None
++        shared_logits = None
++        if config.opt_graph_logits_sampler and config.opt_greedy_sampler and self.world_size > 1 and self.rank == 0:
++            shared_logits = torch.empty((max_bs, config.hf_config.vocab_size))
++        for count in reversed(self.graph_bs):
++            stage = DecodeStaging(count, max_blocks, config.opt_persistent_staging)
++            ids, positions, slots, lengths, temperatures, tables = stage.views
++            ids.zero_()
++            positions.zero_()
++            slots.fill_(-1)
++            lengths.zero_()
++            temperatures.fill_(1.0)
++            tables.zero_()
++            set_context(False, slot_mapping=slots, context_lens=lengths, block_tables=tables)
++            sampled = (torch.empty(count, dtype=torch.int64)
++                       if config.opt_graph_logits_sampler and self.rank == 0 else None)
++
++            def execute():
++                hidden = self.model(ids, positions)
++                logits = None
++                if config.opt_graph_logits_sampler:
++                    logits = self.model.compute_logits(hidden)
++                    if sampled is not None:
++                        tokens = (logits.argmax(dim=-1) if config.opt_greedy_sampler
++                                  else graph_sample(logits, temperatures))
++                        sampled.copy_(tokens)
++                        if shared_logits is not None:
++                            shared_logits[:count].copy_(logits)
++                    if not config.opt_greedy_sampler or self.world_size > 1:
++                        hidden = None
++                    logits = shared_logits
++                return hidden, logits
++
++            execute()
++            graph = torch.cuda.CUDAGraph()
++            with torch.cuda.graph(graph, self.graph_pool):
++                hidden, logits = execute()
++            if self.graph_pool is None:
++                self.graph_pool = graph.pool()
++            self.graphs[count] = graph
++            self.decode_buckets[count] = stage, graph, hidden, logits, sampled
++            torch.cuda.synchronize()
++            reset_context()
++
+     @torch.inference_mode()
+     def capture_cudagraph(self):
+         config = self.config
+diff --git a/nanovllm/engine/ordered_queue.py b/nanovllm/engine/ordered_queue.py
+new file mode 100644
+index 0000000..4eed83e
+--- /dev/null
++++ b/nanovllm/engine/ordered_queue.py
+@@ -0,0 +1,31 @@
++from collections import OrderedDict
++
++
++class OrderedQueue:
++    """Unique keys in deque order, with constant-time removal by key."""
++
++    def __init__(self, values=()):
++        self.entries = OrderedDict.fromkeys(values)
++
++    def __len__(self):
++        return len(self.entries)
++
++    def __iter__(self):
++        return iter(self.entries)
++
++    def append(self, value):
++        self.entries[value] = None
++
++    def popleft(self):
++        return self.entries.popitem(last=False)[0]
++
++    def pop(self):
++        return self.entries.popitem()[0]
++
++    def remove(self, value):
++        del self.entries[value]
++
++    def extendleft(self, values):
++        for value in values:
++            self.entries[value] = None
++            self.entries.move_to_end(value, last=False)
+diff --git a/nanovllm/engine/scheduler.py b/nanovllm/engine/scheduler.py
+index d15979d..d6cf994 100644
+--- a/nanovllm/engine/scheduler.py
++++ b/nanovllm/engine/scheduler.py
+@@ -3,6 +3,7 @@ from collections import deque
+ from nanovllm.config import Config
+ from nanovllm.engine.sequence import Sequence, SequenceStatus
+ from nanovllm.engine.block_manager import BlockManager
++from nanovllm.engine.ordered_queue import OrderedQueue
+ 
+ 
+ class Scheduler:
+@@ -12,9 +13,12 @@ class Scheduler:
+         self.max_num_batched_tokens = config.max_num_batched_tokens
+         self.eos = config.eos
+         self.block_size = config.kvcache_block_size
+-        self.block_manager = BlockManager(config.num_kvcache_blocks, config.kvcache_block_size)
++        self.block_manager = BlockManager(
++            config.num_kvcache_blocks, config.kvcache_block_size, config.opt_fast_block_manager,
++        )
++        self.prefix_aware = config.opt_prefix_aware_schedule
+         self.waiting: deque[Sequence] = deque()
+-        self.running: deque[Sequence] = deque()
++        self.running = (OrderedQueue if config.opt_fast_block_manager else deque)()
+ 
+     def is_finished(self):
+         return not self.waiting and not self.running
+@@ -27,6 +31,8 @@ class Scheduler:
+         num_batched_tokens = 0
+ 
+         # prefill
++        deferred = []
++        pending_prefixes = set()
+         while self.waiting and len(scheduled_seqs) < self.max_num_seqs:
+             seq = self.waiting[0]
+             remaining = self.max_num_batched_tokens - num_batched_tokens
+@@ -39,6 +45,15 @@ class Scheduler:
+                 num_tokens = seq.num_tokens - num_cached_blocks * self.block_size
+             else:
+                 num_tokens = seq.num_tokens - seq.num_cached_tokens
++            prefix = None
++            if self.prefix_aware:
++                cached = seq.num_tokens - num_tokens
++                end = (cached // self.block_size + 1) * self.block_size
++                if end < seq.num_tokens:
++                    prefix = tuple(seq[:end])
++                    if prefix in pending_prefixes:
++                        deferred.append(self.waiting.popleft())
++                        continue
+             if remaining < num_tokens and scheduled_seqs:  # only allow chunked prefill for the first seq
+                 break
+             if not seq.block_table:
+@@ -51,6 +66,9 @@ class Scheduler:
+                 self.running.append(seq)
+             scheduled_seqs.append(seq)
+ 
++            if prefix is not None:
++                pending_prefixes.add(prefix)
++        self.waiting.extendleft(reversed(deferred))
+         if scheduled_seqs:
+             return scheduled_seqs, True
+ 
+@@ -72,6 +90,18 @@ class Scheduler:
+         self.running.extendleft(reversed(scheduled_seqs))
+         return scheduled_seqs, False
+ 
++    def can_overlap_decode(self, seqs: list[Sequence]) -> bool:
++        return (
++            not self.waiting
++            and len(seqs) == len(self.running)
++            and all(
++                seq.ignore_eos
++                and seq.num_completion_tokens + 1 < seq.max_tokens
++                and len(seq) % self.block_size != 0
++                for seq in seqs
++            )
++        )
++
+     def preempt(self, seq: Sequence):
+         seq.status = SequenceStatus.WAITING
+         seq.is_prefill = True
+diff --git a/nanovllm/engine/sequence.py b/nanovllm/engine/sequence.py
+index 4decfce..40c614a 100644
+--- a/nanovllm/engine/sequence.py
++++ b/nanovllm/engine/sequence.py
+@@ -26,6 +26,7 @@ class Sequence:
+         self.num_scheduled_tokens = 0
+         self.is_prefill = True
+         self.block_table = []
++        self.block_hashes = None
+         self.temperature = sampling_params.temperature
+         self.max_tokens = sampling_params.max_tokens
+         self.ignore_eos = sampling_params.ignore_eos
+diff --git a/nanovllm/engine/topology.py b/nanovllm/engine/topology.py
+new file mode 100644
+index 0000000..1a43473
+--- /dev/null
++++ b/nanovllm/engine/topology.py
+@@ -0,0 +1,39 @@
++import csv
++import os
++from pathlib import Path
++import subprocess
++
++
++def cpu_list(text):
++    cpus = set()
++    for entry in text.strip().split(","):
++        first, sep, last = entry.partition("-")
++        number = int(first)
++        cpus.update(range(number, int(last) + 1) if sep else [number])
++    return cpus
++
++
++def pin_worker(rank, override=None):
++    # The UUID mask is the normal launch contract. Numeric masks use PCI order.
++    output = subprocess.check_output(
++        ["nvidia-smi", "--query-gpu=uuid,pci.bus_id", "--format=csv,noheader"], text=True,
++    )
++    devices = sorted(csv.reader(output.splitlines(), skipinitialspace=True), key=lambda row: row[1])
++    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
++    if visible:
++        device = visible.split(",")[rank]
++        bus = devices[int(device)][1] if device.isdecimal() else dict(devices)[device]
++    else:
++        bus = devices[rank][1]
++    domain, bus_and_device = bus.split(":", 1)
++    pci = f"{int(domain, 16):04x}:{bus_and_device.lower()}"
++    node = int((Path("/sys/bus/pci/devices") / pci / "numa_node").read_text())
++    target = node if override is None else override
++    if target < 0:
++        return {"pci_bus": pci, "gpu_numa": node, "pinned_numa": None}
++    local = cpu_list(Path(f"/sys/devices/system/node/node{target}/cpulist").read_text())
++    allowed = os.sched_getaffinity(0) & local
++    if not allowed:
++        raise ValueError(f"No allowed CPUs on NUMA node {target} for GPU {pci}")
++    os.sched_setaffinity(0, allowed)
++    return {"pci_bus": pci, "gpu_numa": node, "pinned_numa": target, "cpus": sorted(allowed)}
+diff --git a/nanovllm/engine/tp_ipc.py b/nanovllm/engine/tp_ipc.py
+new file mode 100644
+index 0000000..cba4184
+--- /dev/null
++++ b/nanovllm/engine/tp_ipc.py
+@@ -0,0 +1,104 @@
++from dataclasses import dataclass
++import struct
++
++import numpy as np
++
++
++HEADER = struct.Struct("<III")
++EXIT, PREFILL, DECODE = range(3)
++
++
++@dataclass
++class DecodeFrame:
++    count: int
++    width: int
++    packed: np.ndarray
++
++    def __len__(self):
++        return self.count
++
++    def columns(self, data):
++        n = self.count
++        return (
++            data[:n], data[n:2*n], data[2*n:3*n], data[3*n:4*n],
++            data[4*n:].reshape(n, self.width),
++        )
++
++
++@dataclass
++class PrefillSlice:
++    num_cached_tokens: int
++    num_scheduled_tokens: int
++    block_table: list[int]
++    tokens: list[int]
++
++    def __getitem__(self, key):
++        assert key == slice(self.num_cached_tokens, self.num_cached_tokens + self.num_scheduled_tokens)
++        return self.tokens
++
++
++def capacity(config):
++    blocks = (config.max_model_len + config.kvcache_block_size - 1) // config.kvcache_block_size
++    decode = config.max_num_seqs * (4 + blocks)
++    prefill = config.max_num_seqs * (3 + blocks) + config.max_num_batched_tokens
++    return HEADER.size + 4 * max(decode, prefill)
++
++
++def write_frame(buffer, method, args, block_size):
++    if method == "exit":
++        HEADER.pack_into(buffer, 0, EXIT, 0, 0)
++        return
++    if method != "run":
++        raise ValueError(f"Unsupported TP message {method!r}")
++    seqs, prefill = args
++    count = len(seqs)
++    if prefill:
++        length = sum(3 + len(seq.block_table) + seq.num_scheduled_tokens for seq in seqs)
++        HEADER.pack_into(buffer, 0, PREFILL, count, length)
++        words = np.frombuffer(buffer, dtype="<i4", offset=HEADER.size, count=length)
++        offset = 0
++        for seq in seqs:
++            start, length = seq.num_cached_tokens, seq.num_scheduled_tokens
++            blocks = len(seq.block_table)
++            words[offset:offset + 3] = start, length, blocks
++            offset += 3
++            words[offset:offset + blocks] = seq.block_table
++            offset += blocks
++            words[offset:offset + length] = seq[start:start + length]
++            offset += length
++        return
++    width = max(len(seq.block_table) for seq in seqs)
++    HEADER.pack_into(buffer, 0, DECODE, count, width)
++    packed = np.frombuffer(buffer, dtype="<i4", offset=HEADER.size, count=count * (4 + width))
++    ids, positions, slots, lengths, tables = DecodeFrame(count, width, packed).columns(packed)
++    for row, seq in enumerate(seqs):
++        ids[row] = seq.last_token
++        positions[row] = len(seq) - 1
++        slots[row] = seq.block_table[-1] * block_size + seq.last_block_num_tokens - 1
++        lengths[row] = len(seq)
++        blocks = len(seq.block_table)
++        tables[row, :blocks] = seq.block_table
++        tables[row, blocks:] = -1
++
++
++def read_frame(buffer):
++    opcode, count, size = HEADER.unpack_from(buffer)
++    if opcode == EXIT:
++        return "exit", ()
++    if opcode == DECODE:
++        packed = np.frombuffer(buffer, dtype="<i4", offset=HEADER.size, count=count * (4 + size))
++        return "run", (DecodeFrame(count, size, packed), False)
++    if opcode != PREFILL:
++        raise ValueError(f"Invalid TP message opcode {opcode}")
++    words = np.frombuffer(buffer, dtype="<i4", offset=HEADER.size, count=size)
++    seqs = []
++    offset = 0
++    for _ in range(count):
++        start, length, blocks = map(int, words[offset:offset + 3])
++        offset += 3
++        tables = words[offset:offset + blocks].tolist()
++        offset += blocks
++        tokens = words[offset:offset + length].tolist()
++        offset += length
++        seqs.append(PrefillSlice(start, length, tables, tokens))
++    return "run", (seqs, True)
+diff --git a/nanovllm/layers/activation.py b/nanovllm/layers/activation.py
+index 06cced3..9f7b539 100755
+--- a/nanovllm/layers/activation.py
++++ b/nanovllm/layers/activation.py
+@@ -5,7 +5,18 @@ import torch.nn.functional as F
+ 
+ class SiluAndMul(nn.Module):
+ 
++    def __init__(self):
++        super().__init__()
++        self.use_triton = False
++
+     @torch.compile
+-    def forward(self, x: torch.Tensor) -> torch.Tensor:
++    def compiled_forward(self, x: torch.Tensor) -> torch.Tensor:
+         x, y = x.chunk(2, -1)
+         return F.silu(x) * y
++
++    def forward(self, x: torch.Tensor) -> torch.Tensor:
++        if self.use_triton and x.is_contiguous():
++            from nanovllm.layers.triton_ops import fused_silu_and_mul
++
++            return fused_silu_and_mul(x)
++        return self.compiled_forward(x)
+diff --git a/nanovllm/layers/attention.py b/nanovllm/layers/attention.py
+index e416139..8ec0124 100644
+--- a/nanovllm/layers/attention.py
++++ b/nanovllm/layers/attention.py
+@@ -55,11 +55,15 @@ class Attention(nn.Module):
+         self.scale = scale
+         self.num_kv_heads = num_kv_heads
+         self.k_cache = self.v_cache = torch.tensor([])
++        self.fused_ops = False
++        self.decode_workspace = None
++        self.decode_config = None
+ 
+-    def forward(self, q: torch.Tensor, k: torch.Tensor, v: torch.Tensor):
++    def forward(self, q: torch.Tensor, k: torch.Tensor | None, v: torch.Tensor | None,
++                *, cache_stored: bool = False):
+         context = get_context()
+         k_cache, v_cache = self.k_cache, self.v_cache
+-        if k_cache.numel() and v_cache.numel():
++        if not cache_stored and k_cache.numel() and v_cache.numel():
+             store_kvcache(k, v, k_cache, v_cache, context.slot_mapping)
+         if context.is_prefill:
+             if context.block_tables is not None:    # prefix cache
+@@ -68,6 +72,12 @@ class Attention(nn.Module):
+                                        max_seqlen_q=context.max_seqlen_q, cu_seqlens_q=context.cu_seqlens_q,
+                                        max_seqlen_k=context.max_seqlen_k, cu_seqlens_k=context.cu_seqlens_k,
+                                        softmax_scale=self.scale, causal=True, block_table=context.block_tables)
++        elif self.decode_workspace is not None:
++            from nanovllm.layers.triton_decode_attn import triton_paged_decode_attn
++
++            o = triton_paged_decode_attn(q, k_cache, v_cache, context.context_lens,
++                                        context.block_tables, self.scale, self.decode_workspace,
++                                        self.decode_config).unsqueeze(1)
+         else:    # decode
+             o = flash_attn_with_kvcache(q.unsqueeze(1), k_cache, v_cache,
+                                         cache_seqlens=context.context_lens, block_table=context.block_tables, 
+diff --git a/nanovllm/layers/embed_head.py b/nanovllm/layers/embed_head.py
+index 84b3ab5..5724e0e 100644
+--- a/nanovllm/layers/embed_head.py
++++ b/nanovllm/layers/embed_head.py
+@@ -16,6 +16,7 @@ class VocabParallelEmbedding(nn.Module):
+         super().__init__()
+         self.tp_rank = dist.get_rank()
+         self.tp_size = dist.get_world_size()
++        self.reducer = None
+         assert num_embeddings % self.tp_size == 0
+         self.num_embeddings = num_embeddings
+         self.num_embeddings_per_partition = self.num_embeddings // self.tp_size
+@@ -38,6 +39,8 @@ class VocabParallelEmbedding(nn.Module):
+         y = F.embedding(x, self.weight)
+         if self.tp_size > 1:
+             y = mask.unsqueeze(1) * y
++            if self.reducer is not None:
++                return self.reducer(y)
+             dist.all_reduce(y)
+         return y
+ 
+diff --git a/nanovllm/layers/layernorm.py b/nanovllm/layers/layernorm.py
+index 71bf419..43e45cd 100755
+--- a/nanovllm/layers/layernorm.py
++++ b/nanovllm/layers/layernorm.py
+@@ -12,6 +12,7 @@ class RMSNorm(nn.Module):
+         super().__init__()
+         self.eps = eps
+         self.weight = nn.Parameter(torch.ones(hidden_size))
++        self.use_triton_add = False
+ 
+     @torch.compile
+     def rms_forward(
+@@ -43,8 +44,17 @@ class RMSNorm(nn.Module):
+         self,
+         x: torch.Tensor,
+         residual: torch.Tensor | None = None,
++        *,
++        round_sum: bool = False,
+     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
+         if residual is None:
+             return self.rms_forward(x)
++        elif self.use_triton_add and x.is_contiguous() and residual.is_contiguous():
++            from nanovllm.layers.triton_ops import fused_add_rms_norm
++
++            return fused_add_rms_norm(x, residual, self.weight, self.eps, round_sum=round_sum)
++        elif round_sum:
++            summed = x + residual
++            return self.rms_forward(summed), summed
+         else:
+             return self.add_rms_forward(x, residual)
+diff --git a/nanovllm/layers/linear.py b/nanovllm/layers/linear.py
+index d9e8158..3ec2d48 100755
+--- a/nanovllm/layers/linear.py
++++ b/nanovllm/layers/linear.py
+@@ -138,6 +138,7 @@ class RowParallelLinear(LinearBase):
+     ):
+         tp_size = dist.get_world_size()
+         super().__init__(divide(input_size, tp_size), output_size, bias, 1)
++        self.reducer = None
+ 
+     def weight_loader(self, param: nn.Parameter, loaded_weight: torch.Tensor):
+         param_data = param.data
+@@ -152,5 +153,7 @@ class RowParallelLinear(LinearBase):
+     def forward(self, x: torch.Tensor) -> torch.Tensor:
+         y = F.linear(x, self.weight, self.bias if self.tp_rank == 0 else None)
+         if self.tp_size > 1:
++            if self.reducer is not None:
++                return self.reducer(y)
+             dist.all_reduce(y)
+         return y
+diff --git a/nanovllm/layers/rotary_embedding.py b/nanovllm/layers/rotary_embedding.py
+index f4747a4..5778b73 100644
+--- a/nanovllm/layers/rotary_embedding.py
++++ b/nanovllm/layers/rotary_embedding.py
+@@ -22,11 +22,19 @@ class RotaryEmbedding(nn.Module):
+         rotary_dim: int,
+         max_position_embeddings: int,
+         base: float,
++        llama3_scaling: tuple[float, float, float, int] | None = None,
+     ) -> None:
+         super().__init__()
+         self.head_size = head_size
+         assert rotary_dim == head_size
+         inv_freq = 1.0 / (base**(torch.arange(0, rotary_dim, 2, dtype=torch.float) / rotary_dim))
++        if llama3_scaling is not None:
++            factor, low, high, old_length = llama3_scaling
++            wavelength = 2 * torch.pi / inv_freq
++            scaled = torch.where(wavelength > old_length / low, inv_freq / factor, inv_freq)
++            smooth = (old_length / wavelength - low) / (high - low)
++            mid = (wavelength >= old_length / high) & (wavelength <= old_length / low)
++            inv_freq = torch.where(mid, (1 - smooth) * scaled / factor + smooth * scaled, scaled)
+         t = torch.arange(max_position_embeddings, dtype=torch.float)
+         freqs = torch.einsum("i,j -> ij", t, inv_freq)
+         cos = freqs.cos()
+@@ -48,12 +56,26 @@ class RotaryEmbedding(nn.Module):
+         return query, key
+ 
+ 
++class LlamaRotaryEmbedding(RotaryEmbedding):
++
++    def forward(self, positions, query, key):
++        cos, sin = self.cos_sin_cache[positions].to(query.dtype).chunk(2, dim=-1)
++
++        def rotate(x):
++            first, second = x.chunk(2, dim=-1)
++            return torch.cat((first * cos - second * sin, second * cos + first * sin), dim=-1)
++
++        return rotate(query), rotate(key)
++
++
+ @lru_cache(1)
+ def get_rope(
+     head_size: int,
+     rotary_dim: int,
+     max_position: int,
+     base: float,
++    llama3_scaling: tuple[float, float, float, int] | None = None,
+ ):
+-    rotary_emb = RotaryEmbedding(head_size, rotary_dim, max_position, base)
++    embedding = RotaryEmbedding if llama3_scaling is None else LlamaRotaryEmbedding
++    rotary_emb = embedding(head_size, rotary_dim, max_position, base, llama3_scaling)
+     return rotary_emb
+diff --git a/nanovllm/layers/sampler.py b/nanovllm/layers/sampler.py
+index 41838ac..2db6124 100644
+--- a/nanovllm/layers/sampler.py
++++ b/nanovllm/layers/sampler.py
+@@ -2,11 +2,17 @@ import torch
+ from torch import nn
+ 
+ 
++def stochastic_sample(logits, temperatures):
++    logits = logits.float().div_(temperatures.unsqueeze(dim=1))
++    probs = torch.softmax(logits, dim=-1)
++    return probs.div_(torch.empty_like(probs).exponential_(1).clamp_min_(1e-10)).argmax(dim=-1)
++
++
++graph_sample = torch.compile(stochastic_sample, dynamic=True)
++
++
+ class Sampler(nn.Module):
+ 
+     @torch.compile
+     def forward(self, logits: torch.Tensor, temperatures: torch.Tensor):
+-        logits = logits.float().div_(temperatures.unsqueeze(dim=1))
+-        probs = torch.softmax(logits, dim=-1)
+-        sample_tokens = probs.div_(torch.empty_like(probs).exponential_(1).clamp_min_(1e-10)).argmax(dim=-1)
+-        return sample_tokens
++        return stochastic_sample(logits, temperatures)
+diff --git a/nanovllm/layers/tp_reduce.py b/nanovllm/layers/tp_reduce.py
+new file mode 100644
+index 0000000..6b30269
+--- /dev/null
++++ b/nanovllm/layers/tp_reduce.py
+@@ -0,0 +1,57 @@
++import os
++
++import torch
++import torch.distributed as dist
++
++from nanovllm.utils.context import get_context
++
++
++MAX_DECODE_ELEMENTS = 1024 * 512
++
++
++def configure_transport(rank, world_size):
++    if world_size != 2:
++        return False
++    try:
++        peer = torch.cuda.can_device_access_peer(rank, 1 - rank)
++    except RuntimeError:
++        peer = False
++    if not peer:
++        os.environ.setdefault("NCCL_PROTO", "LL")
++        os.environ.setdefault("NCCL_ALGO", "Ring")
++    return peer
++
++
++class PeerAllReduce:
++    """One-shot CUDA symmetric-memory reduction for small decode activations."""
++
++    def __init__(self, dtype, peer_access):
++        available = torch.tensor([int(peer_access)], dtype=torch.int32, device="cuda")
++        dist.all_reduce(available, op=dist.ReduceOp.MIN)
++        self.buffer = None
++        if available.item() == 0:
++            return
++        from torch.distributed import _symmetric_memory as symmetric
++        self.group = dist.group.WORLD.group_name
++        try:
++            buffer = symmetric.empty(MAX_DECODE_ELEMENTS, dtype=dtype, device=torch.device("cuda"))
++            symmetric.rendezvous(buffer, dist.group.WORLD)
++            probe = buffer[:256].fill_(dist.get_rank() + 1)
++            reduced = torch.ops.symm_mem.one_shot_all_reduce(probe, "sum", self.group)
++            if reduced[0].item() != 3:
++                raise RuntimeError("One-shot reduction probe returned the wrong rank sum")
++            self.buffer = buffer
++        except (RuntimeError, NotImplementedError) as exc:
++            print(f"Symmetric memory unavailable, using NCCL: {exc}", flush=True)
++        ready = torch.tensor([int(self.buffer is not None)], dtype=torch.int32, device="cuda")
++        dist.all_reduce(ready, op=dist.ReduceOp.MIN)
++        if ready.item() == 0:
++            self.buffer = None
++
++    def __call__(self, value):
++        if self.buffer is None or get_context().is_prefill or value.numel() > MAX_DECODE_ELEMENTS:
++            dist.all_reduce(value)
++            return value
++        staged = self.buffer[:value.numel()].view(value.shape)
++        staged.copy_(value)
++        return torch.ops.symm_mem.one_shot_all_reduce(staged, "sum", self.group)
+diff --git a/nanovllm/layers/triton_decode_attn.py b/nanovllm/layers/triton_decode_attn.py
+new file mode 100644
+index 0000000..b44b43e
+--- /dev/null
++++ b/nanovllm/layers/triton_decode_attn.py
+@@ -0,0 +1,136 @@
++"""Two-stage paged decode for BF16 GQA on Hopper."""
++
++from dataclasses import dataclass
++import re
++
++import torch
++import triton
++import triton.language as tl
++
++
++MAX_SPLITS = 32
++EVICTION = {"default": "", "first": "evict_first", "last": "evict_last"}
++AUTO_CONFIGS = {2: "mma-n64-s4-w4-p2-default", 4: "mma-n64-s4-w4-p2-default"}
++CONFIG_ID = re.compile(r"(head|group|mma)-n(16|32|64|128)-s(4|8|16|32)-w(2|4|8)-p([1-4])-(default|first|last)")
++
++
++@dataclass(frozen=True)
++class DecodeConfig:
++    schedule: str
++    block_n: int
++    num_splits: int
++    num_warps: int
++    num_stages: int
++    eviction: str
++
++    @classmethod
++    def resolve(cls, name, group_size):
++        if name == "auto":
++            name = AUTO_CONFIGS[group_size]
++        match = CONFIG_ID.fullmatch(name)
++        if match is None:
++            raise ValueError(f"Invalid triton_decode_attn_config: {name}")
++        schedule, block_n, splits, warps, stages, eviction = match.groups()
++        return cls(schedule, int(block_n), int(splits), int(warps), int(stages), eviction)
++
++
++class DecodeWorkspace:
++    """One stream-ordered workspace per runner, reused by all decoder layers."""
++
++    def __init__(self, max_bs, num_q_heads, head_dim, device):
++        self.mid_out = torch.empty((max_bs, num_q_heads, MAX_SPLITS, head_dim),
++                                   dtype=torch.float32, device=device)
++        self.mid_lse = torch.empty((max_bs, num_q_heads, MAX_SPLITS),
++                                   dtype=torch.float32, device=device)
++        self.out = torch.empty((max_bs, num_q_heads, head_dim), dtype=torch.bfloat16, device=device)
++
++
++@triton.jit
++def _paged_decode_scan(
++    q, k, v, lengths, tables, mid_out, mid_lse,
++    QS: tl.constexpr, QH: tl.constexpr, KVH: tl.constexpr,
++    LS: tl.constexpr, TB: tl.constexpr, TP: tl.constexpr, PAGE: tl.constexpr,
++    D: tl.constexpr, GQA: tl.constexpr, GROUP: tl.constexpr,
++    N: tl.constexpr, SPLITS: tl.constexpr, PITCH: tl.constexpr,
++    SCALE: tl.constexpr, EVICT: tl.constexpr, STAGES: tl.constexpr, MMA: tl.constexpr,
++):
++    batch, head, split = tl.program_id(0), tl.program_id(1), tl.program_id(2)
++    length = tl.load(lengths + batch * LS)
++    M: tl.constexpr = 16 if MMA else GROUP
++    group_lanes = tl.arange(0, M)
++    heads = head * GROUP + group_lanes
++    kv_head = head if GROUP == GQA else head // GQA
++    n = tl.arange(0, N)
++    d = tl.arange(0, D)
++    tiles_per_split = tl.cdiv(length, N * SPLITS)
++    start = split * tiles_per_split * N
++    end = tl.minimum(length, start + tiles_per_split * N)
++    mid = (batch * QH + heads) * PITCH + split
++    if start < end:
++        query = tl.load(q + batch * QS + heads[:, None] * D + d[None, :], group_lanes[:, None] < GROUP, 0)
++        maximum = tl.full((M,), -float("inf"), tl.float32)
++        total = tl.full((M,), 0, tl.float32)
++        acc = tl.full((M, D), 0, tl.float32)
++        for offset in tl.range(start, end, N, num_stages=STAGES):
++            token = offset + n
++            # A tile starts on an N boundary, and N divides PAGE.
++            page = tl.load(tables + batch * TB + offset // PAGE * TP).to(tl.int64)
++            kv = ((page * PAGE + token % PAGE) * KVH + kv_head)[:, None] * D + d[None, :]
++            valid = token[:, None] < end
++            key = tl.load(k + kv, valid, 0, eviction_policy=EVICT)
++            value = tl.load(v + kv, valid, 0, eviction_policy=EVICT)
++            if MMA:
++                scores = tl.dot(query, tl.trans(key)) * SCALE
++            else:
++                scores = tl.sum(query[:, None, :].to(tl.float32) * key[None, :, :].to(tl.float32), 2) * SCALE
++            scores = tl.where(token[None, :] < end, scores, -float("inf"))
++            next_max = tl.maximum(maximum, tl.max(scores, 1))
++            alpha = tl.exp2((maximum - next_max) * 1.4426950408889634)
++            prob = tl.exp2((scores - next_max[:, None]) * 1.4426950408889634)
++            total = total * alpha + tl.sum(prob, 1)
++            if MMA:
++                acc = tl.dot(prob.to(value.dtype), value, acc * alpha[:, None])
++            else:
++                acc = acc * alpha[:, None] + tl.sum(prob[:, :, None] * value[None, :, :].to(tl.float32), 1)
++            maximum = next_max
++        tl.store(mid_out + mid[:, None] * D + d[None, :], acc / total[:, None], group_lanes[:, None] < GROUP)
++        tl.store(mid_lse + mid, maximum + tl.log(total), group_lanes < GROUP)
++    else:
++        tl.store(mid_lse + mid, -float("inf"), group_lanes < GROUP)
++
++
++@triton.jit
++def _paged_decode_reduce(mid_out, mid_lse, out, D: tl.constexpr,
++                         SPLITS: tl.constexpr, PITCH: tl.constexpr):
++    row = tl.program_id(0)
++    s = tl.arange(0, SPLITS)
++    d = tl.arange(0, D)
++    lse = tl.load(mid_lse + row * PITCH + s)
++    valid = lse != -float("inf")
++    maximum = tl.max(lse, 0)
++    safe_max = tl.where(maximum != -float("inf"), maximum, 0.0)
++    weights = tl.exp2((lse - safe_max) * 1.4426950408889634)
++    total = tl.sum(weights, 0)
++    values = tl.load(mid_out + (row * PITCH + s[:, None]) * D + d[None, :], valid[:, None], 0)
++    output = tl.sum(values * weights[:, None], 0) / tl.where(total > 0, total, 1.0)
++    tl.store(out + row * D + d, output)
++
++
++def triton_paged_decode_attn(q, k, v, context_lens, block_tables, scale, workspace, config):
++    """Write static scratch and return a view valid until the next workspace call."""
++    bs, q_heads, head_dim = q.shape
++    _, block_size, kv_heads, _ = k.shape
++    gqa = q_heads // kv_heads
++    group = 1 if config.schedule == "head" else gqa
++    _paged_decode_scan[(bs, q_heads // group, config.num_splits)](
++        q, k, v, context_lens, block_tables, workspace.mid_out, workspace.mid_lse,
++        q.stride(0), q_heads, kv_heads, context_lens.stride(0), *block_tables.stride(),
++        block_size, head_dim, gqa, group, config.block_n, config.num_splits, MAX_SPLITS,
++        scale, EVICTION[config.eviction], config.num_stages, config.schedule == "mma", num_warps=config.num_warps,
++        num_stages=config.num_stages,
++    )
++    _paged_decode_reduce[(bs * q_heads,)](
++        workspace.mid_out, workspace.mid_lse, workspace.out,
++        head_dim, config.num_splits, MAX_SPLITS, num_warps=4,
++    )
++    return workspace.out[:bs]
+diff --git a/nanovllm/layers/triton_ops.py b/nanovllm/layers/triton_ops.py
+new file mode 100644
+index 0000000..309537e
+--- /dev/null
++++ b/nanovllm/layers/triton_ops.py
+@@ -0,0 +1,193 @@
++"""Inference kernels for packed QKV, residual normalization, and gated MLPs."""
++
++import torch
++import triton
++import triton.language as tl
++
++
++# Shape-specific choices can be reproduced with the Phase 2B operator benchmark.
++QKV_TILINGS = {
++    "head": (1, 4, False),
++    "head_w1": (1, 1, False),
++    "pair": (2, 4, False),
++    "quad": (4, 4, False),
++    "quad_token": (4, 4, True),
++    "octet_token": (8, 4, True),
++}
++QKV_AUTO = {
++    (True, False): "quad",
++    (True, True): "octet_token",
++    (False, False): "pair",
++    (False, True): "octet_token",
++}
++ADD_RMS_NORM_MODELS = {"llama"}
++SILU_AND_MUL_MODELS = {"llama"}
++
++
++@triton.jit
++def _rotate(qkv, offsets, cos, sin, weight, lanes, mask,
++            HALF: tl.constexpr, NORM: tl.constexpr, LLAMA: tl.constexpr, EPS: tl.constexpr):
++    dtype: tl.constexpr = qkv.dtype.element_ty
++    left = tl.load(qkv + offsets, mask, 0).to(tl.float32)
++    right = tl.load(qkv + offsets + HALF, mask, 0).to(tl.float32)
++    if NORM:
++        inverse = tl.rsqrt((tl.sum(left * left, 1) + tl.sum(right * right, 1)) / (2 * HALF) + EPS)
++        wl = tl.load(weight + lanes).to(tl.float32)
++        wr = tl.load(weight + lanes + HALF).to(tl.float32)
++        left = (left * inverse[:, None] * wl).to(dtype).to(tl.float32)
++        right = (right * inverse[:, None] * wr).to(dtype).to(tl.float32)
++    if LLAMA:
++        # Eager Llama RoPE rounds each product to the model dtype before add/sub.
++        lc = (left * cos).to(dtype).to(tl.float32)
++        rs = (right * sin).to(dtype).to(tl.float32)
++        rc = (right * cos).to(dtype).to(tl.float32)
++        ls = (left * sin).to(dtype).to(tl.float32)
++        return lc - rs, rc + ls
++    return left * cos - right * sin, right * cos + left * sin
++
++
++@triton.jit
++def _packed_qkv_kernel(
++    qkv, q_weight, k_weight, rope, positions, slots, k_cache, v_cache, q_out, k_out,
++    ROW: tl.constexpr, POSITION_STRIDE: tl.constexpr, SLOT_STRIDE: tl.constexpr,
++    Q_HEADS: tl.constexpr, KV_HEADS: tl.constexpr, D: tl.constexpr,
++    HEADS_PER_CTA: tl.constexpr, Q_CTAS: tl.constexpr, TOKEN_MAJOR: tl.constexpr,
++    NORM: tl.constexpr, LLAMA: tl.constexpr, EPS: tl.constexpr,
++    STORE_CACHE: tl.constexpr, DENSE_K: tl.constexpr,
++):
++    if TOKEN_MAJOR:
++        token, group = tl.program_id(1), tl.program_id(0)
++    else:
++        token, group = tl.program_id(0), tl.program_id(1)
++    lanes = tl.arange(0, D // 2)
++    head = tl.arange(0, HEADS_PER_CTA)
++    position = tl.load(positions + token * POSITION_STRIDE).to(tl.int64)
++    cos = tl.load(rope + position * D + lanes).to(tl.float32)
++    sin = tl.load(rope + position * D + D // 2 + lanes).to(tl.float32)
++    if LLAMA:
++        dtype: tl.constexpr = qkv.dtype.element_ty
++        cos = cos.to(dtype).to(tl.float32)
++        sin = sin.to(dtype).to(tl.float32)
++    if group < Q_CTAS:
++        heads = group * HEADS_PER_CTA + head
++        mask = heads[:, None] < Q_HEADS
++        offsets = heads[:, None] * D + lanes[None, :]
++        left, right = _rotate(qkv, token * ROW + offsets, cos[None, :], sin[None, :],
++                              q_weight, lanes, mask, D // 2, NORM, LLAMA, EPS)
++        output = q_out + token * Q_HEADS * D + offsets
++        tl.store(output, left, mask)
++        tl.store(output + D // 2, right, mask)
++    else:
++        heads = (group - Q_CTAS) * HEADS_PER_CTA + head
++        offsets = heads[:, None] * D + lanes[None, :]
++        mask = heads[:, None] < KV_HEADS
++        slot = -1
++        if STORE_CACHE:
++            slot = tl.load(slots + token * SLOT_STRIDE).to(tl.int64)
++        if DENSE_K or slot >= 0:
++            key_offsets = token * ROW + Q_HEADS * D + offsets
++            left, right = _rotate(qkv, key_offsets, cos[None, :], sin[None, :],
++                                  k_weight, lanes, mask, D // 2, NORM, LLAMA, EPS)
++            if DENSE_K:
++                output = k_out + token * KV_HEADS * D + offsets
++                tl.store(output, left, mask)
++                tl.store(output + D // 2, right, mask)
++            if STORE_CACHE:
++                value_offsets = key_offsets + KV_HEADS * D
++                v_left = tl.load(qkv + value_offsets, mask & (slot >= 0), 0)
++                v_right = tl.load(qkv + value_offsets + D // 2, mask & (slot >= 0), 0)
++                cache_offsets = slot * KV_HEADS * D + offsets
++                tl.store(k_cache + cache_offsets, left, mask & (slot >= 0))
++                tl.store(k_cache + cache_offsets + D // 2, right, mask & (slot >= 0))
++                tl.store(v_cache + cache_offsets, v_left, mask & (slot >= 0))
++                tl.store(v_cache + cache_offsets + D // 2, v_right, mask & (slot >= 0))
++
++
++def _fused_qkv(qkv, cos_sin_cache, positions, slot_mapping, k_cache, v_cache,
++               num_q_heads, num_kv_heads, q_weight, k_weight, eps, llama, dense_k, tiling):
++    tokens = qkv.size(0)
++    head_dim = qkv.size(1) // (num_q_heads + 2 * num_kv_heads)
++    if tiling == "auto":
++        tiling = QKV_AUTO.get((q_weight is not None, dense_k), "pair")
++    heads, warps, token_major = QKV_TILINGS[tiling]
++    q_ctas = triton.cdiv(num_q_heads, heads)
++    groups = q_ctas + triton.cdiv(num_kv_heads, heads)
++    grid = (groups, tokens) if token_major else (tokens, groups)
++    q = qkv.new_empty((tokens, num_q_heads, head_dim))
++    k = qkv.new_empty((tokens, num_kv_heads, head_dim)) if dense_k else None
++    store = k_cache is not None and k_cache.numel() > 0
++    _packed_qkv_kernel[grid](
++        qkv, q_weight, k_weight, cos_sin_cache, positions, slot_mapping, k_cache, v_cache, q, k,
++        qkv.stride(0), positions.stride(0), slot_mapping.stride(0) if store else 0,
++        num_q_heads, num_kv_heads, head_dim, heads, q_ctas, token_major,
++        q_weight is not None, llama, eps, store, dense_k, num_warps=warps, enable_fp_fusion=not llama,
++    )
++    # Dense prefill also needs V. A view reuses the packed projection in FlashAttention.
++    v = None
++    if dense_k:
++        v = qkv[:, -num_kv_heads * head_dim:].view(tokens, num_kv_heads, head_dim)
++    return q, k, v
++
++
++def fused_qk_norm_rope_kvcache_store(
++    qkv, q_norm_weight, k_norm_weight, cos_sin_cache, positions, slot_mapping, k_cache, v_cache,
++    eps, num_q_heads, num_kv_heads, *, dense_k=False, tiling="auto",
++):
++    return _fused_qkv(qkv, cos_sin_cache, positions, slot_mapping, k_cache, v_cache,
++                      num_q_heads, num_kv_heads, q_norm_weight, k_norm_weight,
++                      eps, False, dense_k, tiling)
++
++
++def fused_rope_kvcache_store(
++    qkv, cos_sin_cache, positions, slot_mapping, k_cache, v_cache,
++    num_q_heads, num_kv_heads, *, dense_k=False, tiling="auto", llama=True,
++):
++    return _fused_qkv(qkv, cos_sin_cache, positions, slot_mapping, k_cache, v_cache,
++                      num_q_heads, num_kv_heads, None, None, 0.0, llama, dense_k, tiling)
++
++
++@triton.jit
++def _add_rms_norm(x, residual, weight, out, summed, WIDTH: tl.constexpr,
++                  BLOCK: tl.constexpr, EPS: tl.constexpr, ROUND_SUM: tl.constexpr):
++    row = tl.program_id(0)
++    lane = tl.arange(0, BLOCK)
++    mask = lane < WIDTH
++    offset = row * WIDTH + lane
++    total = tl.load(x + offset, mask, 0).to(tl.float32)
++    total += tl.load(residual + offset, mask, 0).to(tl.float32)
++    dtype: tl.constexpr = x.dtype.element_ty
++    rounded = total.to(dtype)
++    tl.store(summed + offset, rounded, mask)
++    if ROUND_SUM:
++        total = rounded.to(tl.float32)
++    scale = tl.rsqrt(tl.sum(total * total, 0) / WIDTH + EPS)
++    norm = total * scale
++    w = tl.load(weight + lane, mask, 0).to(tl.float32)
++    tl.store(out + offset, norm * w, mask)
++
++
++def fused_add_rms_norm(x, residual, weight, eps, *, round_sum=False):
++    width = x.size(-1)
++    output, summed = torch.empty_like(x), torch.empty_like(x)
++    _add_rms_norm[(x.numel() // width,)](
++        x, residual, weight, output, summed, width, triton.next_power_of_2(width), eps, round_sum,
++        num_warps=4 if width < 4096 else 8,
++    )
++    return output, summed
++
++
++@triton.jit
++def _silu_mul(x, out, WIDTH: tl.constexpr, COUNT: tl.constexpr, BLOCK: tl.constexpr):
++    lane = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
++    offset = lane + lane // WIDTH * WIDTH
++    a = tl.load(x + offset, lane < COUNT, 0).to(tl.float32)
++    b = tl.load(x + offset + WIDTH, lane < COUNT, 0).to(tl.float32)
++    act = a * tl.sigmoid(a)
++    tl.store(out + lane, act * b, lane < COUNT)
++
++
++def fused_silu_and_mul(x):
++    width = x.size(-1) // 2
++    output = x.new_empty((*x.shape[:-1], width))
++    _silu_mul[(triton.cdiv(output.numel(), 256),)](x, output, width, output.numel(), 256)
++    return output
+diff --git a/nanovllm/models/llama.py b/nanovllm/models/llama.py
+new file mode 100644
+index 0000000..35a02d5
+--- /dev/null
++++ b/nanovllm/models/llama.py
+@@ -0,0 +1,33 @@
++from transformers import LlamaConfig
++
++from nanovllm.models.qwen3 import Qwen3DecoderLayer, Qwen3ForCausalLM, Qwen3Model
++
++
++class LlamaDecoderLayer(Qwen3DecoderLayer):
++    def __init__(self, config: LlamaConfig):
++        super().__init__(config, qk_norm=False)
++
++    def forward(self, positions, hidden_states, residual):
++        if residual is None:
++            normalized, residual = self.input_layernorm(hidden_states), hidden_states
++        else:
++            normalized, residual = self.input_layernorm(hidden_states, residual, round_sum=True)
++        attention = self.self_attn(positions, normalized)
++        normalized, residual = self.post_attention_layernorm(attention, residual, round_sum=True)
++        return self.mlp(normalized), residual
++
++
++class LlamaModel(Qwen3Model):
++    layer_class = LlamaDecoderLayer
++
++    def forward(self, input_ids, positions):
++        hidden_states = self.embed_tokens(input_ids)
++        residual = None
++        for layer in self.layers:
++            hidden_states, residual = layer(positions, hidden_states, residual)
++        normalized, _ = self.norm(hidden_states, residual, round_sum=True)
++        return normalized
++
++
++class LlamaForCausalLM(Qwen3ForCausalLM):
++    model_class = LlamaModel
+diff --git a/nanovllm/models/qwen3.py b/nanovllm/models/qwen3.py
+index cb147f6..ff3c3a7 100755
+--- a/nanovllm/models/qwen3.py
++++ b/nanovllm/models/qwen3.py
+@@ -7,8 +7,9 @@ from nanovllm.layers.activation import SiluAndMul
+ from nanovllm.layers.attention import Attention
+ from nanovllm.layers.layernorm import RMSNorm
+ from nanovllm.layers.linear import QKVParallelLinear, MergedColumnParallelLinear, RowParallelLinear
+-from nanovllm.layers.rotary_embedding import get_rope
++from nanovllm.layers.rotary_embedding import LlamaRotaryEmbedding, get_rope
+ from nanovllm.layers.embed_head import VocabParallelEmbedding, ParallelLMHead
++from nanovllm.utils.context import get_context
+ 
+ 
+ class Qwen3Attention(nn.Module):
+@@ -24,6 +25,7 @@ class Qwen3Attention(nn.Module):
+         qkv_bias: bool = False,
+         rope_theta: float = 10000,
+         rope_scaling: dict | None = None,
++        qk_norm: bool | None = None,
+     ) -> None:
+         super().__init__()
+         tp_size = dist.get_world_size()
+@@ -38,6 +40,7 @@ class Qwen3Attention(nn.Module):
+         self.kv_size = self.num_kv_heads * self.head_dim
+         self.scaling = self.head_dim ** -0.5
+         self.qkv_bias = qkv_bias
++        self.use_qk_norm = not qkv_bias if qk_norm is None else qk_norm
+ 
+         self.qkv_proj = QKVParallelLinear(
+             hidden_size,
+@@ -51,13 +54,19 @@ class Qwen3Attention(nn.Module):
+             hidden_size,
+             bias=False,
+         )
++        llama3_scaling = None
+         if isinstance(rope_scaling, dict):
+             rope_theta = rope_scaling.get("rope_theta", rope_theta)
++            if rope_scaling.get("rope_type") == "llama3":
++                llama3_scaling = tuple(rope_scaling[key] for key in (
++                    "factor", "low_freq_factor", "high_freq_factor", "original_max_position_embeddings",
++                ))
+         self.rotary_emb = get_rope(
+             self.head_dim,
+             rotary_dim=self.head_dim,
+             max_position=max_position,
+             base=rope_theta,
++            llama3_scaling=llama3_scaling,
+         )
+         self.attn = Attention(
+             self.num_heads,
+@@ -65,7 +74,7 @@ class Qwen3Attention(nn.Module):
+             self.scaling,
+             self.num_kv_heads,
+         )
+-        if not self.qkv_bias:
++        if self.use_qk_norm:
+             self.q_norm = RMSNorm(self.head_dim, eps=rms_norm_eps)
+             self.k_norm = RMSNorm(self.head_dim, eps=rms_norm_eps)
+ 
+@@ -75,11 +84,31 @@ class Qwen3Attention(nn.Module):
+         hidden_states: torch.Tensor,
+     ) -> torch.Tensor:
+         qkv = self.qkv_proj(hidden_states)
++        if self.attn.fused_ops and self.head_dim == 128:
++            from nanovllm.layers.triton_ops import QKV_AUTO
++            from nanovllm.layers.triton_ops import fused_qk_norm_rope_kvcache_store, fused_rope_kvcache_store
++
++            context = get_context()
++            rope = self.rotary_emb
++            dense_k = context.is_prefill and context.block_tables is None
++            tiling = QKV_AUTO.get((self.use_qk_norm, context.is_prefill), "pair")
++            args = (rope.cos_sin_cache, positions, context.slot_mapping, self.attn.k_cache, self.attn.v_cache)
++            if self.use_qk_norm:
++                q, k, v = fused_qk_norm_rope_kvcache_store(
++                    qkv, self.q_norm.weight, self.k_norm.weight, *args, self.q_norm.eps,
++                    self.num_heads, self.num_kv_heads, dense_k=dense_k, tiling=tiling,
++                )
++            else:
++                q, k, v = fused_rope_kvcache_store(
++                    qkv, *args, self.num_heads, self.num_kv_heads, dense_k=dense_k,
++                    llama=isinstance(rope, LlamaRotaryEmbedding), tiling=tiling,
++                )
++            return self.o_proj(self.attn(q, k, v, cache_stored=True).flatten(1, -1))
+         q, k, v = qkv.split([self.q_size, self.kv_size, self.kv_size], dim=-1)
+         q = q.view(-1, self.num_heads, self.head_dim)
+         k = k.view(-1, self.num_kv_heads, self.head_dim)
+         v = v.view(-1, self.num_kv_heads, self.head_dim)
+-        if not self.qkv_bias:
++        if self.use_qk_norm:
+             q = self.q_norm(q)
+             k = self.k_norm(k)
+         q, k = self.rotary_emb(positions, q, k)
+@@ -122,6 +151,7 @@ class Qwen3DecoderLayer(nn.Module):
+     def __init__(
+         self,
+         config: Qwen3Config,
++        qk_norm: bool | None = None,
+     ) -> None:
+         super().__init__()
+         self.self_attn = Qwen3Attention(
+@@ -134,6 +164,7 @@ class Qwen3DecoderLayer(nn.Module):
+             head_dim=getattr(config, 'head_dim', None),
+             rope_theta=getattr(config, "rope_theta", 1000000),
+             rope_scaling=getattr(config, "rope_scaling", None),
++            qk_norm=qk_norm,
+         )
+         self.mlp = Qwen3MLP(
+             hidden_size=config.hidden_size,
+@@ -161,13 +192,15 @@ class Qwen3DecoderLayer(nn.Module):
+ 
+ class Qwen3Model(nn.Module):
+ 
++    layer_class = Qwen3DecoderLayer
++
+     def __init__(
+         self,
+         config: Qwen3Config,
+     ) -> None:
+         super().__init__()
+         self.embed_tokens = VocabParallelEmbedding(config.vocab_size, config.hidden_size)
+-        self.layers = nn.ModuleList([Qwen3DecoderLayer(config) for _ in range(config.num_hidden_layers)])
++        self.layers = nn.ModuleList([self.layer_class(config) for _ in range(config.num_hidden_layers)])
+         self.norm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
+ 
+     def forward(
+@@ -184,6 +217,7 @@ class Qwen3Model(nn.Module):
+ 
+ 
+ class Qwen3ForCausalLM(nn.Module):
++    model_class = Qwen3Model
+     packed_modules_mapping = {
+         "q_proj": ("qkv_proj", "q"),
+         "k_proj": ("qkv_proj", "k"),
+@@ -197,7 +231,7 @@ class Qwen3ForCausalLM(nn.Module):
+         config: Qwen3Config
+     ) -> None:
+         super().__init__()
+-        self.model = Qwen3Model(config)
++        self.model = self.model_class(config)
+         self.lm_head = ParallelLMHead(config.vocab_size, config.hidden_size)
+         if config.tie_word_embeddings:
+             self.lm_head.weight.data = self.model.embed_tokens.weight.data
+diff --git a/nanovllm/sampling_params.py b/nanovllm/sampling_params.py
+index 3e46598..9c84f96 100644
+--- a/nanovllm/sampling_params.py
++++ b/nanovllm/sampling_params.py
+@@ -8,4 +8,4 @@ class SamplingParams:
+     ignore_eos: bool = False
+ 
+     def __post_init__(self):
+-        assert self.temperature > 1e-10, "greedy sampling is not permitted"
++        assert self.temperature == 0 or self.temperature > 1e-10
+diff --git a/nanovllm/utils/loader.py b/nanovllm/utils/loader.py
+index 4ef8040..7b72181 100644
+--- a/nanovllm/utils/loader.py
++++ b/nanovllm/utils/loader.py
+@@ -11,7 +11,10 @@ def default_weight_loader(param: nn.Parameter, loaded_weight: torch.Tensor):
+ 
+ def load_model(model: nn.Module, path: str):
+     packed_modules_mapping = getattr(model, "packed_modules_mapping", {})
+-    for file in glob(os.path.join(path, "*.safetensors")):
++    shards = glob(os.path.join(path, "*.safetensors"))
++    if not shards:
++        raise FileNotFoundError(f"No safetensors weights in {path}")
++    for file in shards:
+         with safe_open(file, "pt", "cpu") as f:
+             for weight_name in f.keys():
+                 for k in packed_modules_mapping:

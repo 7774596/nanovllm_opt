@@ -1,0 +1,66 @@
+{
+  "repositories": {
+    "nano_vllm": {
+      "path": "/data/sza/nanovllm/src/nano-vllm",
+      "head": "bb823b3e06983d71485a8e1f23715ebd87d98ef8",
+      "status_short": ""
+    },
+    "llvm_bolt": {
+      "path": "/data/sza/llvm-bolt",
+      "head": "991e23e396f719eb7ce779b1e4a52dda51ff6340",
+      "status_short": ""
+    }
+  },
+  "workloads": {
+    "W1_shared_prefix.json": {
+      "sha256": "dc2857bcfa4416ce5012a606cd086affe874eb41b80b07f4d565bab016ef00e7",
+      "requests": 128,
+      "prompt_tokens": 85982,
+      "generated_tokens": 16384
+    },
+    "W2_mixed_varlen.json": {
+      "sha256": "25ab4a361a19bce870df8bc17bccf57db9296ae370bc5d06a7e566863e47ee79",
+      "requests": 256,
+      "prompt_tokens": 73555,
+      "generated_tokens": 40847
+    },
+    "W3_long_decode.json": {
+      "sha256": "d9b05e88c0d0db56db45df26a64ef92c36f7f9f72eb11a877c9917dd27ad4f14",
+      "requests": 64,
+      "prompt_tokens": 65536,
+      "generated_tokens": 16384
+    }
+  },
+  "executed_gpu_invocations": {
+    "baseline": 13,
+    "profiling": 9
+  },
+  "baseline_warmup_rounds": 13,
+  "baseline_timed_rounds": 39,
+  "nsys_traces": [
+    "results/profiling/nsys/tp1/W2_mixed_varlen/nsys_summary.json",
+    "results/profiling/nsys/tp1/W3_long_decode/nsys_summary.json",
+    "results/profiling/nsys/tp2/W3_long_decode/nsys_summary.json"
+  ],
+  "host_cases": [
+    "results/profiling/host/tp1/W1_shared_prefix/host_summary.json",
+    "results/profiling/host/tp1/W2_mixed_varlen/host_summary.json",
+    "results/profiling/host/tp2/W3_long_decode/host_summary.json"
+  ],
+  "selected_gpu_indices": [
+    "0",
+    "4"
+  ],
+  "final_selected_gpu_memory": {
+    "0": {
+      "uuid": "GPU-8768a358-0a23-92f4-8922-a3cb9d802093",
+      "name": "NVIDIA H800",
+      "used_mib": 0
+    },
+    "4": {
+      "uuid": "GPU-910de65d-2e94-591b-557e-4b29047bf2fc",
+      "name": "NVIDIA H800",
+      "used_mib": 0
+    }
+  }
+}

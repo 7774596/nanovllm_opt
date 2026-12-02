@@ -1,0 +1,277 @@
+{
+  "metadata": {
+    "engine": "nano-vllm",
+    "versions": {
+      "torch": "2.8.0+cu128",
+      "transformers": "4.57.3",
+      "triton": "3.4.0",
+      "flash-attn": "2.8.3",
+      "nvidia-nccl-cu12": "2.27.3",
+      "nano-vllm": "0.2.0"
+    },
+    "model": "/data/sza/model/Qwen3-0.6B",
+    "workload": "/data/sza/nanovllm/sysopt-project/workloads/W1_shared_prefix.json",
+    "workload_sha256": "dc2857bcfa4416ce5012a606cd086affe874eb41b80b07f4d565bab016ef00e7",
+    "tp": 1,
+    "warmups": 1,
+    "timed_runs": 1,
+    "temperature": 0.0001,
+    "seed": 42,
+    "ignore_eos": true,
+    "dtype": "bfloat16",
+    "max_model_len": 4096,
+    "gpu_memory_utilization": 0.9,
+    "gpu_run_metadata": "/data/sza/nanovllm/sysopt-project/results/profiling/host/tp1/W1_shared_prefix/cprofile/gpu.json",
+    "gpus": [
+      {
+        "index": "0",
+        "uuid": "GPU-8768a358-0a23-92f4-8922-a3cb9d802093",
+        "name": "NVIDIA H800",
+        "pci_bus_id": "00000000:09:00.0",
+        "memory_used_mib": "0",
+        "memory_total_mib": "81559",
+        "sm_mhz": "1980",
+        "sm_max_mhz": "1980",
+        "memory_mhz": "2619",
+        "memory_max_mhz": "2619",
+        "temperature_c": "45",
+        "pstate": "P0",
+        "driver": "575.57.08",
+        "utilization_percent": "100",
+        "cpu_affinity": "0-47,96-143",
+        "numa_affinity": "0",
+        "links": {
+          "0": "X",
+          "1": "PXB",
+          "2": "NODE",
+          "3": "NODE",
+          "4": "SYS"
+        }
+      }
+    ],
+    "commit": "bb823b3e06983d71485a8e1f23715ebd87d98ef8",
+    "enforce_eager": false,
+    "limit": null,
+    "nsys": false,
+    "cprofile": true,
+    "max_num_seqs": 512,
+    "max_num_batched_tokens": 16384,
+    "prefix_block_size": 256,
+    "kv_cache_blocks": 2521,
+    "model_parameter_count_unique": 596049920,
+    "model_parameter_bytes_rank0": 1192099840
+  },
+  "timed_runs": 1,
+  "summary": {
+    "elapsed_s": {
+      "mean": 1.1520818080753088,
+      "median": 1.1520818080753088,
+      "min": 1.1520818080753088,
+      "max": 1.1520818080753088,
+      "p50": 1.1520818080753088,
+      "p95": 1.1520818080753088
+    },
+    "prefill_tok_s": {
+      "mean": 219447.707164189,
+      "median": 219447.707164189,
+      "min": 219447.707164189,
+      "max": 219447.707164189,
+      "p50": 219447.707164189,
+      "p95": 219447.707164189
+    },
+    "decode_tok_s": {
+      "mean": 16204.175302520473,
+      "median": 16204.175302520473,
+      "min": 16204.175302520473,
+      "max": 16204.175302520473,
+      "p50": 16204.175302520473,
+      "p95": 16204.175302520473
+    },
+    "output_tok_s": {
+      "mean": 14221.212317701156,
+      "median": 14221.212317701156,
+      "min": 14221.212317701156,
+      "max": 14221.212317701156,
+      "p50": 14221.212317701156,
+      "p95": 14221.212317701156
+    },
+    "total_tok_s": {
+      "mean": 88853.06519249246,
+      "median": 88853.06519249246,
+      "min": 88853.06519249246,
+      "max": 88853.06519249246,
+      "p50": 88853.06519249246,
+      "p95": 88853.06519249246
+    },
+    "step_count": {
+      "mean": 129,
+      "median": 129,
+      "min": 129,
+      "max": 129,
+      "p50": 129,
+      "p95": 129
+    },
+    "computed_prefill_tokens": {
+      "mean": 32222,
+      "median": 32222,
+      "min": 32222,
+      "max": 32222,
+      "p50": 32222,
+      "p95": 32222
+    },
+    "decode_step_tokens": {
+      "mean": 16256,
+      "median": 16256,
+      "min": 16256,
+      "max": 16256,
+      "p50": 16256,
+      "p95": 16256
+    },
+    "peak_gpu_memory_mib": {
+      "GPU-8768a358-0a23-92f4-8922-a3cb9d802093": {
+        "mean": 74068.4375,
+        "median": 74068.4375,
+        "min": 74068.4375,
+        "max": 74068.4375,
+        "p50": 74068.4375,
+        "p95": 74068.4375
+      }
+    },
+    "phase_stats": {
+      "prefill": {
+        "steps": {
+          "mean": 2,
+          "median": 2,
+          "min": 2,
+          "max": 2,
+          "p50": 2,
+          "p95": 2
+        },
+        "seconds": {
+          "mean": 0.14683224726468325,
+          "median": 0.14683224726468325,
+          "min": 0.14683224726468325,
+          "max": 0.14683224726468325,
+          "p50": 0.14683224726468325,
+          "p95": 0.14683224726468325
+        },
+        "latency_ms": {
+          "mean": {
+            "mean": 73.41612363234162,
+            "median": 73.41612363234162,
+            "min": 73.41612363234162,
+            "max": 73.41612363234162,
+            "p50": 73.41612363234162,
+            "p95": 73.41612363234162
+          },
+          "p50": {
+            "mean": 73.41612363234162,
+            "median": 73.41612363234162,
+            "min": 73.41612363234162,
+            "max": 73.41612363234162,
+            "p50": 73.41612363234162,
+            "p95": 73.41612363234162
+          },
+          "p95": {
+            "mean": 81.45496109500527,
+            "median": 81.45496109500527,
+            "min": 81.45496109500527,
+            "max": 81.45496109500527,
+            "p50": 81.45496109500527,
+            "p95": 81.45496109500527
+          }
+        }
+      },
+      "decode": {
+        "steps": {
+          "mean": 127,
+          "median": 127,
+          "min": 127,
+          "max": 127,
+          "p50": 127,
+          "p95": 127
+        },
+        "seconds": {
+          "mean": 1.0031982311047614,
+          "median": 1.0031982311047614,
+          "min": 1.0031982311047614,
+          "max": 1.0031982311047614,
+          "p50": 1.0031982311047614,
+          "p95": 1.0031982311047614
+        },
+        "latency_ms": {
+          "mean": {
+            "mean": 7.899198670116231,
+            "median": 7.899198670116231,
+            "min": 7.899198670116231,
+            "max": 7.899198670116231,
+            "p50": 7.899198670116231,
+            "p95": 7.899198670116231
+          },
+          "p50": {
+            "mean": 7.841117214411497,
+            "median": 7.841117214411497,
+            "min": 7.841117214411497,
+            "max": 7.841117214411497,
+            "p50": 7.841117214411497,
+            "p95": 7.841117214411497
+          },
+          "p95": {
+            "mean": 9.026782121509314,
+            "median": 9.026782121509314,
+            "min": 9.026782121509314,
+            "max": 9.026782121509314,
+            "p50": 9.026782121509314,
+            "p95": 9.026782121509314
+          }
+        }
+      },
+      "mixed": {
+        "steps": {
+          "mean": 0,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "p50": 0,
+          "p95": 0
+        },
+        "seconds": {
+          "mean": 0,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "p50": 0,
+          "p95": 0
+        },
+        "latency_ms": {
+          "mean": null,
+          "p50": null,
+          "p95": null
+        }
+      },
+      "other": {
+        "steps": {
+          "mean": 0,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "p50": 0,
+          "p95": 0
+        },
+        "seconds": {
+          "mean": 0,
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "p50": 0,
+          "p95": 0
+        },
+        "latency_ms": {
+          "mean": null,
+          "p50": null,
+          "p95": null
+        }
+      }
+    }
+  }
+}

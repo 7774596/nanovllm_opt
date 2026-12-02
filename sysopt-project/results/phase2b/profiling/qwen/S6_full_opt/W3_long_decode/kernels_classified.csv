@@ -1,0 +1,21 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name,category
+59.6,923364370,7140,129322.7,129536.0,116673,162400,5970.1,_paged_decode_scan,Paged decode attention
+3.9,60975471,7140,8540.0,8480.0,7808,10720,317.0,nvjet_tst_24x64_64x16_4x1_v_bz_TNN,Linear / GEMM
+3.9,60357790,7140,8453.5,8384.0,7712,11584,391.6,nvjet_tst_72x64_64x12_4x1_v_bz_TNN,Linear / GEMM
+3.6,55905539,112,499156.6,475714.0,450946,583171,44698.4,nvjet_tst_192x192_64x4_2x1_v_bz_coopB_TNN,Linear / GEMM
+3.4,51917075,112,463545.3,453666.0,369217,614562,74217.3,"void flash::flash_fwd_kernel<Flash_fwd_kernel_traits<(int)128, (int)128, (int)64, (int)4, (bool)0, (bool)0, cutlass::bfloat16_t, Flash_kernel_traits<(int)128, (int)128, (int)64, (int)4, cutlass::bfloat16_t>>, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0>(flash::Flash_fwd_params)",FlashAttention
+3.2,50105674,7140,7017.6,6913.0,6368,10368,373.6,nvjet_tst_64x32_64x16_4x2_v_bz_splitK_TNT,Linear / GEMM
+3.2,49691584,7140,6959.6,6880.0,6400,11360,387.9,_paged_decode_reduce,Paged decode attention
+3.1,48516081,7140,6795.0,6688.0,6272,9664,374.4,nvjet_tst_48x64_64x15_4x1_v_bz_TNN,Linear / GEMM
+3.1,47535840,224,212213.6,222001.0,157280,271906,33447.1,nvjet_tst_256x128_64x4_1x2_h_bz_coopA_TNT,Linear / GEMM
+2.7,42551202,14763,2882.3,2112.0,1760,61472,6298.7,triton_per_fused__to_copy_add_mean_mul_pow_rsqrt_0,Norm / RoPE / activation / KV store
+2.5,38441242,112,343225.4,330353.0,302178,419618,30596.2,nvjet_tst_320x128_64x3_1x2_h_bz_coopB_TNT,Linear / GEMM
+2.2,33408864,7252,4606.8,2720.0,2432,132864,14755.6,_packed_qkv_kernel,Norm / RoPE / activation / KV store
+2.0,31076957,255,121870.4,121281.0,119488,142080,2748.0,nvjet_tst_384x64_64x3_2x1_v_bz_coopB_TNN,Linear / GEMM
+1.7,25713068,7252,3545.7,1824.0,1664,115424,13500.7,triton_poi_fused_mul_silu_0,Norm / RoPE / activation / KV store
+1.1,17537439,7140,2456.2,2432.0,2240,3520,150.2,"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, __nv_bfloat16, float, __nv_bfloat16, (bool)0, float, __nv_bfloat16, __nv_bfloat16, (bool)1, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)",Linear / GEMM
+0.7,11348076,259,43815.0,44001.0,20512,49664,2945.4,"void at::native::reduce_kernel<(int)512, (int)1, at::native::ReduceOp<c10::BFloat16, at::native::ArgMaxOps<float>, unsigned int, long, (int)4, (int)4>>(T3)",Sampler
+0.0,695968,263,2646.3,2400.0,2176,18976,1754.3,"void at::native::vectorized_gather_kernel<(int)16, long>(char *, char *, T2 *, int, long, long, long, long, bool)",Memory / fill / zero / misc
+0.0,534018,4,133504.5,135296.0,127521,135905,3999.7,nvjet_tst_384x16_64x4_2x1_v_bz_TNT,Linear / GEMM
+0.0,12736,4,3184.0,3088.0,2944,3616,309.7,"void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[lambda() (instance 3)]::operator ()() const::[lambda() (instance 4)]::operator ()() const::[lambda(long) (instance 1)], std::array<char *, (unsigned long)2>, (int)4, TrivialOffsetCalculator<(int)1, unsigned int>, TrivialOffsetCalculator<(int)1, unsigned int>, at::native::memory::LoadWithCast<(int)1>, at::native::memory::StoreWithCast<(int)1>>(int, T1, T2, T4, T5, T6, T7)",Memory / fill / zero / misc
+0.0,11744,4,2936.0,2944.0,2784,3072,141.6,"void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctorOnSelf_add<int>, std::array<char *, (unsigned long)2>, (int)4, TrivialOffsetCalculator<(int)1, unsigned int>, TrivialOffsetCalculator<(int)1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, T1, T2, T4, T5, T6, T7)",Norm / RoPE / activation

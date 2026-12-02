@@ -1,0 +1,340 @@
+{
+  "cprofile_ranks": {
+    "rank0_run_1": {
+      "profiled_thread_wall_s": 2.232715463999995,
+      "top_20_by_self": [
+        {
+          "source": "~",
+          "line": 0,
+          "function": "<method 'tolist' of 'torch._C.TensorBase' objects>",
+          "primitive_calls": 260,
+          "total_calls": 520,
+          "self_s": 1.5086583150000001,
+          "cumulative_s": 1.5088323140000002
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/model_runner.py",
+          "line": 172,
+          "function": "prepare_decode",
+          "primitive_calls": 255,
+          "total_calls": 255,
+          "self_s": 0.04840258,
+          "cumulative_s": 0.16500263
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/scheduler.py",
+          "line": 25,
+          "function": "schedule",
+          "primitive_calls": 260,
+          "total_calls": 260,
+          "self_s": 0.043858088,
+          "cumulative_s": 0.10126514900000001
+        },
+        {
+          "source": "~",
+          "line": 0,
+          "function": "<built-in method torch.tensor>",
+          "primitive_calls": 1560,
+          "total_calls": 3120,
+          "self_s": 0.041346565,
+          "cumulative_s": 0.043377111
+        },
+        {
+          "source": "~",
+          "line": 0,
+          "function": "<built-in method builtins.len>",
+          "primitive_calls": 337693,
+          "total_calls": 337693,
+          "self_s": 0.037986099,
+          "cumulative_s": 0.050583774000000005
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/scheduler.py",
+          "line": 81,
+          "function": "postprocess",
+          "primitive_calls": 260,
+          "total_calls": 260,
+          "self_s": 0.030057669000000002,
+          "cumulative_s": 0.070911008
+        },
+        {
+          "source": "/data/sza/nanovllm/.venv/lib/python3.10/site-packages/torch/utils/_device.py",
+          "line": 99,
+          "function": "__torch_function__",
+          "primitive_calls": 25338,
+          "total_calls": 25338,
+          "self_s": 0.02755126,
+          "cumulative_s": 1.6381721820000001
+        },
+        {
+          "source": "~",
+          "line": 0,
+          "function": "<built-in method torch._C._nn.linear>",
+          "primitive_calls": 820,
+          "total_calls": 1640,
+          "self_s": 0.02743007,
+          "cumulative_s": 0.027980864
+        },
+        {
+          "source": "/data/sza/nanovllm/.venv/lib/python3.10/site-packages/torch/_dynamo/eval_frame.py",
+          "line": 700,
+          "function": "compile_wrapper",
+          "primitive_calls": 1105,
+          "total_calls": 1105,
+          "self_s": 0.024771478000000003,
+          "cumulative_s": 0.20758205700000001
+        },
+        {
+          "source": "~",
+          "line": 0,
+          "function": "<_launch_kernel>",
+          "primitive_calls": 2288,
+          "total_calls": 2288,
+          "self_s": 0.021928573,
+          "cumulative_s": 0.026988944
+        },
+        {
+          "source": "~",
+          "line": 0,
+          "function": "<method 'append' of 'list' objects>",
+          "primitive_calls": 248466,
+          "total_calls": 248466,
+          "self_s": 0.016023866,
+          "cumulative_s": 0.016023866
+        },
+        {
+          "source": "~",
+          "line": 0,
+          "function": "<method 'cuda' of 'torch._C.TensorBase' objects>",
+          "primitive_calls": 1560,
+          "total_calls": 3120,
+          "self_s": 0.01582225,
+          "cumulative_s": 0.016933175
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/sequence.py",
+          "line": 33,
+          "function": "__len__",
+          "primitive_calls": 202955,
+          "total_calls": 202955,
+          "self_s": 0.015379025000000001,
+          "cumulative_s": 0.015379025000000001
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/sequence.py",
+          "line": 67,
+          "function": "append_token",
+          "primitive_calls": 40847,
+          "total_calls": 40847,
+          "self_s": 0.014175310000000002,
+          "cumulative_s": 0.017255659
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/block_manager.py",
+          "line": 103,
+          "function": "can_append",
+          "primitive_calls": 40591,
+          "total_calls": 40591,
+          "self_s": 0.012878411000000001,
+          "cumulative_s": 0.026203244
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/block_manager.py",
+          "line": 110,
+          "function": "hash_blocks",
+          "primitive_calls": 40847,
+          "total_calls": 40847,
+          "self_s": 0.011583201000000001,
+          "cumulative_s": 0.017361294000000003
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/sequence.py",
+          "line": 59,
+          "function": "last_block_num_tokens",
+          "primitive_calls": 40591,
+          "total_calls": 40591,
+          "self_s": 0.010721838000000001,
+          "cumulative_s": 0.018574917
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/model_runner.py",
+          "line": 125,
+          "function": "<listcomp>",
+          "primitive_calls": 255,
+          "total_calls": 255,
+          "self_s": 0.010156526,
+          "cumulative_s": 0.011797861000000001
+        },
+        {
+          "source": "/data/sza/nanovllm/.venv/lib/python3.10/site-packages/torch/_inductor/runtime/triton_heuristics.py",
+          "line": 1103,
+          "function": "run",
+          "primitive_calls": 2288,
+          "total_calls": 2288,
+          "self_s": 0.009911477,
+          "cumulative_s": 0.061341151000000003
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/block_manager.py",
+          "line": 106,
+          "function": "may_append",
+          "primitive_calls": 40591,
+          "total_calls": 40591,
+          "self_s": 0.009009999000000001,
+          "cumulative_s": 0.019568231000000002
+        }
+      ],
+      "focus": [
+        {
+          "source": "~",
+          "line": 0,
+          "function": "<method 'tolist' of 'torch._C.TensorBase' objects>",
+          "primitive_calls": 260,
+          "total_calls": 520,
+          "self_s": 1.5086583150000001,
+          "cumulative_s": 1.5088323140000002
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/model_runner.py",
+          "line": 172,
+          "function": "prepare_decode",
+          "primitive_calls": 255,
+          "total_calls": 255,
+          "self_s": 0.04840258,
+          "cumulative_s": 0.16500263
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/scheduler.py",
+          "line": 25,
+          "function": "schedule",
+          "primitive_calls": 260,
+          "total_calls": 260,
+          "self_s": 0.043858088,
+          "cumulative_s": 0.10126514900000001
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/scheduler.py",
+          "line": 81,
+          "function": "postprocess",
+          "primitive_calls": 260,
+          "total_calls": 260,
+          "self_s": 0.030057669000000002,
+          "cumulative_s": 0.070911008
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/block_manager.py",
+          "line": 110,
+          "function": "hash_blocks",
+          "primitive_calls": 40847,
+          "total_calls": 40847,
+          "self_s": 0.011583201000000001,
+          "cumulative_s": 0.017361294000000003
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/model_runner.py",
+          "line": 195,
+          "function": "run_model",
+          "primitive_calls": 260,
+          "total_calls": 260,
+          "self_s": 0.005212843,
+          "cumulative_s": 0.23796572700000002
+        },
+        {
+          "source": "/data/sza/nanovllm/.venv/lib/python3.10/site-packages/torch/cuda/graphs.py",
+          "line": 115,
+          "function": "replay",
+          "primitive_calls": 255,
+          "total_calls": 255,
+          "self_s": 0.0032363500000000003,
+          "cumulative_s": 0.0032363500000000003
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/model_runner.py",
+          "line": 123,
+          "function": "prepare_block_tables",
+          "primitive_calls": 255,
+          "total_calls": 255,
+          "self_s": 0.001909445,
+          "cumulative_s": 0.037399286000000004
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/model_runner.py",
+          "line": 129,
+          "function": "prepare_prefill",
+          "primitive_calls": 5,
+          "total_calls": 5,
+          "self_s": 0.001555345,
+          "cumulative_s": 0.014773723
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/block_manager.py",
+          "line": 35,
+          "function": "compute_hash",
+          "primitive_calls": 469,
+          "total_calls": 469,
+          "self_s": 0.001086499,
+          "cumulative_s": 0.006618337
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/model_runner.py",
+          "line": 190,
+          "function": "prepare_sample",
+          "primitive_calls": 260,
+          "total_calls": 260,
+          "self_s": 0.001000655,
+          "cumulative_s": 0.009013858000000001
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/block_manager.py",
+          "line": 58,
+          "function": "can_allocate",
+          "primitive_calls": 260,
+          "total_calls": 260,
+          "self_s": 0.00036581900000000003,
+          "cumulative_s": 0.002375677
+        },
+        {
+          "source": "/data/sza/nanovllm/src/nano-vllm/nanovllm/engine/block_manager.py",
+          "line": 75,
+          "function": "allocate",
+          "primitive_calls": 256,
+          "total_calls": 256,
+          "self_s": 0.00034693100000000003,
+          "cumulative_s": 0.000942304
+        }
+      ]
+    }
+  },
+  "perf_stat": {
+    "cycles:u": {
+      "value": 6180013210,
+      "event_runtime_ns": 2080697178,
+      "percent_running": 100.0
+    },
+    "instructions:u": {
+      "value": 21777694212,
+      "event_runtime_ns": 2080697178,
+      "percent_running": 100.0
+    },
+    "branches:u": {
+      "value": 4058754284,
+      "event_runtime_ns": 2080697178,
+      "percent_running": 100.0
+    },
+    "branch-misses:u": {
+      "value": 5964812,
+      "event_runtime_ns": 2080697178,
+      "percent_running": 100.0
+    },
+    "cache-references:u": {
+      "value": 9548160,
+      "event_runtime_ns": 2080697178,
+      "percent_running": 100.0
+    },
+    "cache-misses:u": {
+      "value": 221337,
+      "event_runtime_ns": 2080697178,
+      "percent_running": 100.0
+    }
+  }
+}

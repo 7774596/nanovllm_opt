@@ -1,0 +1,30 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+59.7,1047943547,7140,146770.8,147296.5,133345,167649,5660.3,"void flash::flash_fwd_splitkv_kernel<Flash_fwd_kernel_traits<(int)128, (int)64, (int)128, (int)4, (bool)0, (bool)0, cutlass::bfloat16_t, Flash_kernel_traits<(int)128, (int)64, (int)128, (int)4, cutlass::bfloat16_t>>, (bool)0, (bool)0, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0>(flash::Flash_fwd_params)"
+3.7,64091427,14504,4418.9,3584.0,3200,108064,6980.8,triton_red_fused__to_copy_add_mean_mul_pow_rsqrt_0
+3.4,59099201,7140,8277.2,8224.0,7456,10944,351.9,nvjet_tst_72x64_64x12_4x1_v_bz_TNN
+3.2,56794081,7140,7954.4,7936.0,7168,10304,277.0,nvjet_tst_24x64_64x16_4x1_v_bz_TNN
+3.2,55768281,112,497931.1,477874.5,458914,593187,36839.8,nvjet_tst_192x192_64x4_2x1_v_bz_coopB_TNN
+2.8,49678773,112,443560.5,425089.5,366658,627587,66706.0,"void flash::flash_fwd_kernel<Flash_fwd_kernel_traits<(int)128, (int)128, (int)64, (int)4, (bool)0, (bool)0, cutlass::bfloat16_t, Flash_kernel_traits<(int)128, (int)128, (int)64, (int)4, cutlass::bfloat16_t>>, (bool)0, (bool)1, (bool)0, (bool)0, (bool)0, (bool)1, (bool)0, (bool)0>(flash::Flash_fwd_params)"
+2.8,49456154,7140,6926.6,6880.0,6176,9440,295.0,nvjet_tst_64x32_64x16_4x2_v_bz_splitK_TNT
+2.7,47754310,7140,6688.3,6624.0,6048,8992,303.8,nvjet_tst_48x64_64x15_4x1_v_bz_TNN
+2.6,46495155,224,207567.7,224321.0,154305,276865,34054.7,nvjet_tst_256x128_64x4_1x2_h_bz_coopA_TNT
+2.3,41242723,14763,2793.7,2016.0,1696,58881,6057.8,triton_per_fused__to_copy_add_mean_mul_pow_rsqrt_0
+2.3,40216431,259,155275.8,152993.0,141920,264225,10793.1,triton_red_fused__softmax__to_copy_argmax_clamp_min_div_exponential_4
+2.2,37819558,112,337674.6,330657.5,302401,427842,29598.8,nvjet_tst_320x128_64x3_1x2_h_bz_coopB_TNT
+1.8,30885191,255,121118.4,120832.0,118944,137056,2210.8,nvjet_tst_384x64_64x3_2x1_v_bz_coopB_TNN
+1.5,25715108,7252,3545.9,1856.0,1664,125217,13384.5,triton_poi_fused_mul_silu_0
+1.4,25401522,7252,3502.7,2240.0,1984,111681,9968.7,triton_poi_fused__to_copy_cat_0
+1.1,19759323,7252,2724.7,1920.0,1696,55233,6173.3,store_kvcache_kernel
+1.1,19185711,7252,2645.6,1984.0,1792,59392,5106.4,triton_poi_fused__to_copy_cat_1
+1.0,17506703,7140,2451.9,2432.0,2176,3168,118.0,"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, __nv_bfloat16, float, __nv_bfloat16, (bool)0, float, __nv_bfloat16, __nv_bfloat16, (bool)1, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)"
+0.5,8548386,259,33005.4,33280.0,10112,37089,3031.2,triton_red_fused__to_copy_0
+0.4,7781671,259,30045.1,30016.0,12448,35904,2147.7,triton_red_fused__softmax__to_copy_2
+0.1,880132,510,1725.7,1728.0,1440,2304,133.5,"void at::native::vectorized_elementwise_kernel<(int)4, at::native::FillFunctor<int>, std::array<char *, (unsigned long)1>>(int, T2, T3)"
+0.0,768132,255,3012.3,3040.0,2688,3936,232.7,"void at::native::elementwise_kernel<(int)128, (int)2, void at::native::gpu_kernel_impl_nocast<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[lambda() (instance 3)]::operator ()() const::[lambda() (instance 3)]::operator ()() const::[lambda(int) (instance 1)]>(at::TensorIteratorBase &, const T1 &)::[lambda(int) (instance 1)]>(int, T3)"
+0.0,744775,259,2875.6,2880.0,2528,4384,202.5,"void at::native::<unnamed>::distribution_elementwise_grid_stride_kernel<unsigned long, (int)2, void at::native::templates::cuda::random_from_to_kernel<at::CUDAGeneratorImpl *>(at::TensorIteratorBase &, unsigned long, long, T1)::[lambda() (instance 1)]::operator ()() const::[lambda() (instance 4)]::operator ()() const::[lambda(curandStatePhilox4_32_10 *) (instance 1)], void at::native::<unnamed>::distribution_nullary_kernel<long, unsigned long, ulonglong2, at::CUDAGeneratorImpl *, void at::native::templates::cuda::random_from_to_kernel<at::CUDAGeneratorImpl *>(at::TensorIteratorBase &, unsigned long, long, T1)::[lambda() (instance 1)]::operator ()() const::[lambda() (instance 4)]::operator ()() const::[lambda(curandStatePhilox4_32_10 *) (instance 1)], void at::native::templates::cuda::random_from_to_kernel<at::CUDAGeneratorImpl *>(at::TensorIteratorBase &, unsigned long, long, T1)::[lambda() (instance 1)]::operator ()() const::[lambda() (instance 4)]::operator ()() const::[lambda(unsigned long) (instance 1)]>(at::TensorIteratorBase &, T4, const T5 &, T6)::[lambda(int, unsigned long) (instance 1)]>(long, at::PhiloxCudaState, T3, T4)"
+0.0,665154,263,2529.1,2272.0,2080,19296,1808.6,"void at::native::vectorized_gather_kernel<(int)16, long>(char *, char *, T2 *, int, long, long, long, long, bool)"
+0.0,590339,259,2279.3,2304.0,2048,3328,166.0,triton_per_fused__to_copy_1
+0.0,554401,259,2140.5,2144.0,1888,2944,159.5,triton_per_fused__softmax__to_copy_3
+0.0,526529,4,131632.3,131744.5,130880,132160,610.5,nvjet_tst_384x16_64x4_2x1_v_bz_TNT
+0.0,13088,4,3272.0,3264.0,2880,3680,435.1,"void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase &)::[lambda() (instance 3)]::operator ()() const::[lambda() (instance 4)]::operator ()() const::[lambda(long) (instance 1)], std::array<char *, (unsigned long)2>, (int)4, TrivialOffsetCalculator<(int)1, unsigned int>, TrivialOffsetCalculator<(int)1, unsigned int>, at::native::memory::LoadWithCast<(int)1>, at::native::memory::StoreWithCast<(int)1>>(int, T1, T2, T4, T5, T6, T7)"
+0.0,10656,4,2664.0,2624.0,2368,3040,319.3,"void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctorOnSelf_add<int>, std::array<char *, (unsigned long)2>, (int)4, TrivialOffsetCalculator<(int)1, unsigned int>, TrivialOffsetCalculator<(int)1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, T1, T2, T4, T5, T6, T7)"

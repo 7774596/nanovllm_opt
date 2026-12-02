@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "provenance": "Offline Codex assistant proposing engineering candidates. The optional API path is independent.",
+  "rounds": [
+    {
+      "round": 1,
+      "rationale": "Phase 2A Qwen3 W2/W3 spent 59.9%/63.6% of kernel time in FA2 split-KV. Start with a matched 32-token tile, eight splits and four warps to isolate reuse inside each GQA group, then halve and double the tile while keeping the same split policy to measure the latency and logical-bandwidth trade-off. Two packed QKV variants test separate heads against head pairs.",
+      "candidates": [
+        {
+          "kind": "decode",
+          "id": "head-n32-s8-w4-p1-default"
+        },
+        {
+          "kind": "decode",
+          "id": "group-n32-s8-w4-p1-default"
+        },
+        {
+          "kind": "decode",
+          "id": "group-n16-s8-w4-p1-default"
+        },
+        {
+          "kind": "decode",
+          "id": "group-n64-s8-w4-p1-default"
+        },
+        {
+          "kind": "packed_qkv",
+          "id": "head"
+        },
+        {
+          "kind": "packed_qkv",
+          "id": "pair"
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "rationale": "Round 1 grouped N32 beat head-parallel N32 for W3 (337.95 vs 402.14 µs on Qwen3 and 557.62 vs 761.70 µs on Llama), but reached 894 and 542 logical GB/s versus 2,130 and 2,101 GB/s for default FA2. Keep grouped K/V loads and use a 16-row BF16 MMA tile with FP32 scores and accumulation to reduce SIMT reductions. Compare all four KV tile sizes and two newer packed-QKV layouts.",
+      "candidates": [
+        {
+          "kind": "decode",
+          "id": "mma-n16-s8-w4-p1-default"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n32-s8-w4-p1-default"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n64-s8-w4-p1-default"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n128-s8-w4-p1-default"
+        },
+        {
+          "kind": "packed_qkv",
+          "id": "quad"
+        },
+        {
+          "kind": "packed_qkv",
+          "id": "head_w1"
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "rationale": "Round 2 MMA N64 reduced W3 latency to 129.06 µs at 2,340 logical GB/s for Qwen3 and 134.85 µs at 2,239 GB/s for Llama. N128 was 1.24 µs faster on Qwen3 W3 but slower on its W2 shapes and on Llama. Hold N64 fixed while testing four, 16 and 32 splits to separate CTA coverage from scratch traffic, and test the effects of halving warp count and pipelining tile loads.",
+      "candidates": [
+        {
+          "kind": "decode",
+          "id": "mma-n64-s4-w4-p1-default"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n64-s16-w4-p1-default"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n64-s32-w4-p1-default"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n64-s8-w2-p1-default"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n64-s8-w4-p2-default"
+        },
+        {
+          "kind": "packed_qkv",
+          "id": "quad_token"
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "rationale": "Round 3 N64/S4 raised Qwen3 W2-middle and W3 to 2,111 and 2,399 logical GB/s. S32 reduced those to 1,797 and 2,128 GB/s. Two pipeline stages at S8 reached 2,404 GB/s on Qwen3 W3 and 2,285 GB/s on Llama W3. Explore S4 with a wider tile, explicit first/last eviction, deeper pipelines, and eight warps to check whether W2 utilization can rise without losing the W3 gains.",
+      "candidates": [
+        {
+          "kind": "decode",
+          "id": "mma-n64-s4-w4-p2-default"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n128-s4-w4-p2-default"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n64-s4-w4-p2-first"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n64-s8-w4-p2-first"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n64-s8-w4-p3-last"
+        },
+        {
+          "kind": "decode",
+          "id": "mma-n64-s8-w8-p4-default"
+        },
+        {
+          "kind": "packed_qkv",
+          "id": "octet_token"
+        }
+      ]
+    }
+  ]
+}
