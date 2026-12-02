@@ -16,6 +16,7 @@ class VocabParallelEmbedding(nn.Module):
         super().__init__()
         self.tp_rank = dist.get_rank()
         self.tp_size = dist.get_world_size()
+        self.reducer = None
         assert num_embeddings % self.tp_size == 0
         self.num_embeddings = num_embeddings
         self.num_embeddings_per_partition = self.num_embeddings // self.tp_size
@@ -38,6 +39,8 @@ class VocabParallelEmbedding(nn.Module):
         y = F.embedding(x, self.weight)
         if self.tp_size > 1:
             y = mask.unsqueeze(1) * y
+            if self.reducer is not None:
+                return self.reducer(y)
             dist.all_reduce(y)
         return y
 

@@ -3,6 +3,7 @@ import xxhash
 import numpy as np
 
 from nanovllm.engine.sequence import Sequence
+from nanovllm.engine.ordered_queue import OrderedQueue
 
 
 class Block:
@@ -25,11 +26,12 @@ class Block:
 
 class BlockManager:
 
-    def __init__(self, num_blocks: int, block_size: int):
+    def __init__(self, num_blocks: int, block_size: int, fast: bool = False):
         self.block_size = block_size
+        self.fast = fast
         self.blocks: list[Block] = [Block(i) for i in range(num_blocks)]
         self.hash_to_block_id: dict[int, int] = dict()
-        self.free_block_ids: deque[int] = deque(range(num_blocks))
+        self.free_block_ids = (OrderedQueue if fast else deque)(range(num_blocks))
         self.used_block_ids: set[int] = set()
 
     @classmethod
@@ -39,6 +41,16 @@ class BlockManager:
             h.update(prefix.to_bytes(8, "little"))
         h.update(np.array(token_ids).tobytes())
         return h.intdigest()
+
+    def block_hash(self, seq: Sequence, index: int, token_ids: list[int], prefix: int):
+        if not self.fast:
+            return self.compute_hash(token_ids, prefix)
+        if seq.block_hashes is None:
+            seq.block_hashes = []
+        hashes = seq.block_hashes
+        if index == len(hashes):
+            hashes.append(self.compute_hash(token_ids, prefix))
+        return hashes[index]
 
     def _allocate_block(self) -> int:
         block_id = self.free_block_ids.popleft()
@@ -61,7 +73,7 @@ class BlockManager:
         num_new_blocks = seq.num_blocks
         for i in range(seq.num_blocks - 1):
             token_ids = seq.block(i)
-            h = self.compute_hash(token_ids, h)
+            h = self.block_hash(seq, i, token_ids, h)
             block_id = self.hash_to_block_id.get(h, -1)
             if block_id == -1 or self.blocks[block_id].token_ids != token_ids:
                 break
@@ -77,7 +89,7 @@ class BlockManager:
         h = -1
         for i in range(num_cached_blocks):
             token_ids = seq.block(i)
-            h = self.compute_hash(token_ids, h)
+            h = self.block_hash(seq, i, token_ids, h)
             block_id = self.hash_to_block_id[h]
             block = self.blocks[block_id]
             if block_id in self.used_block_ids:
@@ -115,6 +127,6 @@ class BlockManager:
         for i in range(start, end):
             block = self.blocks[seq.block_table[i]]
             token_ids = seq.block(i)
-            h = self.compute_hash(token_ids, h)
+            h = self.block_hash(seq, i, token_ids, h)
             block.update(h, token_ids)
             self.hash_to_block_id[h] = block.block_id

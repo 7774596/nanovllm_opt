@@ -3,6 +3,7 @@ from collections import deque
 from nanovllm.config import Config
 from nanovllm.engine.sequence import Sequence, SequenceStatus
 from nanovllm.engine.block_manager import BlockManager
+from nanovllm.engine.ordered_queue import OrderedQueue
 
 
 class Scheduler:
@@ -12,9 +13,12 @@ class Scheduler:
         self.max_num_batched_tokens = config.max_num_batched_tokens
         self.eos = config.eos
         self.block_size = config.kvcache_block_size
-        self.block_manager = BlockManager(config.num_kvcache_blocks, config.kvcache_block_size)
+        self.block_manager = BlockManager(
+            config.num_kvcache_blocks, config.kvcache_block_size, config.opt_fast_block_manager,
+        )
+        self.prefix_aware = config.opt_prefix_aware_schedule
         self.waiting: deque[Sequence] = deque()
-        self.running: deque[Sequence] = deque()
+        self.running = (OrderedQueue if config.opt_fast_block_manager else deque)()
 
     def is_finished(self):
         return not self.waiting and not self.running
@@ -27,6 +31,8 @@ class Scheduler:
         num_batched_tokens = 0
 
         # prefill
+        deferred = []
+        pending_prefixes = set()
         while self.waiting and len(scheduled_seqs) < self.max_num_seqs:
             seq = self.waiting[0]
             remaining = self.max_num_batched_tokens - num_batched_tokens
@@ -39,6 +45,15 @@ class Scheduler:
                 num_tokens = seq.num_tokens - num_cached_blocks * self.block_size
             else:
                 num_tokens = seq.num_tokens - seq.num_cached_tokens
+            prefix = None
+            if self.prefix_aware:
+                cached = seq.num_tokens - num_tokens
+                end = (cached // self.block_size + 1) * self.block_size
+                if end < seq.num_tokens:
+                    prefix = tuple(seq[:end])
+                    if prefix in pending_prefixes:
+                        deferred.append(self.waiting.popleft())
+                        continue
             if remaining < num_tokens and scheduled_seqs:  # only allow chunked prefill for the first seq
                 break
             if not seq.block_table:
@@ -51,6 +66,9 @@ class Scheduler:
                 self.running.append(seq)
             scheduled_seqs.append(seq)
 
+            if prefix is not None:
+                pending_prefixes.add(prefix)
+        self.waiting.extendleft(reversed(deferred))
         if scheduled_seqs:
             return scheduled_seqs, True
 
@@ -71,6 +89,18 @@ class Scheduler:
         assert scheduled_seqs
         self.running.extendleft(reversed(scheduled_seqs))
         return scheduled_seqs, False
+
+    def can_overlap_decode(self, seqs: list[Sequence]) -> bool:
+        return (
+            not self.waiting
+            and len(seqs) == len(self.running)
+            and all(
+                seq.ignore_eos
+                and seq.num_completion_tokens + 1 < seq.max_tokens
+                and len(seq) % self.block_size != 0
+                for seq in seqs
+            )
+        )
 
     def preempt(self, seq: Sequence):
         seq.status = SequenceStatus.WAITING

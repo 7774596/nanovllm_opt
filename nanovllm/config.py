@@ -12,6 +12,16 @@ class Config:
     gpu_memory_utilization: float = 0.9
     tensor_parallel_size: int = 1
     enforce_eager: bool = False
+    opt_prefix_aware_schedule: bool = False
+    opt_fast_block_manager: bool = False
+    opt_greedy_sampler: bool = False
+    opt_persistent_staging: bool = False
+    opt_graph_logits_sampler: bool = False
+    opt_async_overlap: bool = False
+    opt_numa_pin: bool = False
+    opt_fast_tp_ipc: bool = False
+    opt_custom_tp_allreduce: bool = False
+    numa_node_override: int | None = None
     hf_config: AutoConfig | None = None
     eos: int = -1
     kvcache_block_size: int = 256

@@ -11,7 +11,10 @@ def default_weight_loader(param: nn.Parameter, loaded_weight: torch.Tensor):
 
 def load_model(model: nn.Module, path: str):
     packed_modules_mapping = getattr(model, "packed_modules_mapping", {})
-    for file in glob(os.path.join(path, "*.safetensors")):
+    shards = glob(os.path.join(path, "*.safetensors"))
+    if not shards:
+        raise FileNotFoundError(f"No safetensors weights in {path}")
+    for file in shards:
         with safe_open(file, "pt", "cpu") as f:
             for weight_name in f.keys():
                 for k in packed_modules_mapping:
