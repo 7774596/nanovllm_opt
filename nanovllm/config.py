@@ -21,6 +21,9 @@ class Config:
     opt_numa_pin: bool = False
     opt_fast_tp_ipc: bool = False
     opt_custom_tp_allreduce: bool = False
+    opt_triton_fused_ops: bool = False
+    opt_triton_decode_attn: bool = False
+    triton_decode_attn_config: str = "auto"
     numa_node_override: int | None = None
     hf_config: AutoConfig | None = None
     eos: int = -1

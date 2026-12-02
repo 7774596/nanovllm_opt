@@ -8,11 +8,13 @@ class LlamaDecoderLayer(Qwen3DecoderLayer):
         super().__init__(config, qk_norm=False)
 
     def forward(self, positions, hidden_states, residual):
-        if residual is not None:
-            hidden_states = hidden_states + residual
-        attention = self.self_attn(positions, self.input_layernorm(hidden_states))
-        residual = hidden_states + attention
-        return self.mlp(self.post_attention_layernorm(residual)), residual
+        if residual is None:
+            normalized, residual = self.input_layernorm(hidden_states), hidden_states
+        else:
+            normalized, residual = self.input_layernorm(hidden_states, residual, round_sum=True)
+        attention = self.self_attn(positions, normalized)
+        normalized, residual = self.post_attention_layernorm(attention, residual, round_sum=True)
+        return self.mlp(normalized), residual
 
 
 class LlamaModel(Qwen3Model):
@@ -23,7 +25,8 @@ class LlamaModel(Qwen3Model):
         residual = None
         for layer in self.layers:
             hidden_states, residual = layer(positions, hidden_states, residual)
-        return self.norm(hidden_states + residual)
+        normalized, _ = self.norm(hidden_states, residual, round_sum=True)
+        return normalized
 
 
 class LlamaForCausalLM(Qwen3ForCausalLM):

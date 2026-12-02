@@ -7,8 +7,9 @@ from nanovllm.layers.activation import SiluAndMul
 from nanovllm.layers.attention import Attention
 from nanovllm.layers.layernorm import RMSNorm
 from nanovllm.layers.linear import QKVParallelLinear, MergedColumnParallelLinear, RowParallelLinear
-from nanovllm.layers.rotary_embedding import get_rope
+from nanovllm.layers.rotary_embedding import LlamaRotaryEmbedding, get_rope
 from nanovllm.layers.embed_head import VocabParallelEmbedding, ParallelLMHead
+from nanovllm.utils.context import get_context
 
 
 class Qwen3Attention(nn.Module):
@@ -83,6 +84,26 @@ class Qwen3Attention(nn.Module):
         hidden_states: torch.Tensor,
     ) -> torch.Tensor:
         qkv = self.qkv_proj(hidden_states)
+        if self.attn.fused_ops and self.head_dim == 128:
+            from nanovllm.layers.triton_ops import QKV_AUTO
+            from nanovllm.layers.triton_ops import fused_qk_norm_rope_kvcache_store, fused_rope_kvcache_store
+
+            context = get_context()
+            rope = self.rotary_emb
+            dense_k = context.is_prefill and context.block_tables is None
+            tiling = QKV_AUTO.get((self.use_qk_norm, context.is_prefill), "pair")
+            args = (rope.cos_sin_cache, positions, context.slot_mapping, self.attn.k_cache, self.attn.v_cache)
+            if self.use_qk_norm:
+                q, k, v = fused_qk_norm_rope_kvcache_store(
+                    qkv, self.q_norm.weight, self.k_norm.weight, *args, self.q_norm.eps,
+                    self.num_heads, self.num_kv_heads, dense_k=dense_k, tiling=tiling,
+                )
+            else:
+                q, k, v = fused_rope_kvcache_store(
+                    qkv, *args, self.num_heads, self.num_kv_heads, dense_k=dense_k,
+                    llama=isinstance(rope, LlamaRotaryEmbedding), tiling=tiling,
+                )
+            return self.o_proj(self.attn(q, k, v, cache_stored=True).flatten(1, -1))
         q, k, v = qkv.split([self.q_size, self.kv_size, self.kv_size], dim=-1)
         q = q.view(-1, self.num_heads, self.head_dim)
         k = k.view(-1, self.num_kv_heads, self.head_dim)

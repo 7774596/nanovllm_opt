@@ -10,7 +10,10 @@ from nanovllm.engine.decode_staging import DecodeStaging
 from nanovllm.engine.sequence import Sequence
 from nanovllm.engine.topology import pin_worker
 from nanovllm.engine.tp_ipc import DecodeFrame, capacity, read_frame, write_frame
+from nanovllm.layers.activation import SiluAndMul
+from nanovllm.layers.attention import Attention
 from nanovllm.layers.embed_head import VocabParallelEmbedding
+from nanovllm.layers.layernorm import RMSNorm
 from nanovllm.layers.linear import RowParallelLinear
 from nanovllm.layers.tp_reduce import PeerAllReduce, configure_transport
 from nanovllm.models.llama import LlamaForCausalLM
@@ -51,6 +54,7 @@ class ModelRunner:
             self.model = Qwen3ForCausalLM(hf_config)
         else:
             raise ValueError(f"Unsupported architecture: {architectures}")
+        self.configure_gpu_operators()
         self.reducer = None
         if config.opt_custom_tp_allreduce and self.world_size == 2:
             self.reducer = PeerAllReduce(hf_config.dtype, self.peer_access)
@@ -72,7 +76,7 @@ class ModelRunner:
             ]
             self.sample_ready = [torch.cuda.Event() for _ in range(2)]
         if not self.enforce_eager:
-            if config.opt_graph_logits_sampler or config.opt_persistent_staging:
+            if config.opt_graph_logits_sampler or config.opt_persistent_staging or config.opt_triton_decode_attn:
                 self.capture_decode_graphs()
             else:
                 self.capture_cudagraph()
@@ -157,6 +161,34 @@ class ModelRunner:
             seq.num_scheduled_tokens = seq_len
         self.run(seqs, True)
         torch.cuda.empty_cache()
+
+    def configure_gpu_operators(self):
+        config = self.config
+        if not (config.opt_triton_fused_ops or config.opt_triton_decode_attn):
+            return
+        from nanovllm.layers.triton_ops import ADD_RMS_NORM_MODELS, SILU_AND_MUL_MODELS
+
+        device = torch.device("cuda", self.rank)
+        hopper = torch.cuda.get_device_capability(device) == (9, 0)
+        fused = config.opt_triton_fused_ops and hopper and config.hf_config.dtype == torch.bfloat16
+        model_type = config.hf_config.model_type
+        workspace = decode_config = None
+        for module in self.model.modules():
+            if isinstance(module, Attention):
+                module.fused_ops = fused
+                group = module.num_heads // module.num_kv_heads
+                if (config.opt_triton_decode_attn and hopper and config.hf_config.dtype == torch.bfloat16
+                        and module.head_dim == 128 and self.block_size == 256 and group in (2, 4)):
+                    if workspace is None:
+                        from nanovllm.layers.triton_decode_attn import DecodeConfig, DecodeWorkspace
+
+                        decode_config = DecodeConfig.resolve(config.triton_decode_attn_config, group)
+                        workspace = DecodeWorkspace(config.max_num_seqs, module.num_heads, module.head_dim, device)
+                    module.decode_workspace, module.decode_config = workspace, decode_config
+            elif isinstance(module, RMSNorm):
+                module.use_triton_add = fused and model_type in ADD_RMS_NORM_MODELS
+            elif isinstance(module, SiluAndMul):
+                module.use_triton = fused and model_type in SILU_AND_MUL_MODELS
 
     def allocate_kv_cache(self):
         config = self.config
